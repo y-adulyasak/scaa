@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python practice with an AI tutor</title>
+<meta name="claude:search" content="A practice page for beginner Python exercises in supply chain analytics, such as total demand, EOQ, reorder point and discount rules. Students write code in the browser, run it, get an automatic check, and can ask an AI tutor for hints that explain what went wrong without giving the solution. Looks like a light blue workbook with a code editor, output panel and tutor chat.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);
+--panel:light-dark(#ffffff,#0b3242);--line:light-dark(#b9dbe6,#1d4a5c);
+--soft:light-dark(#4a6873,#9cc3d0);--accent:#ff2e7e;--ok:light-dark(#0b7a4b,#5fd39c);--bad:light-dark(#b3261e,#ff8a80);
+--code:light-dark(#f4fafc,#041a24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.05;margin:0}
+h1{font-size:clamp(26px,4vw,40px)}h2{font-size:clamp(22px,3vw,30px);margin-bottom:10px}
+code,textarea,pre,.gutter{font-family:"JetBrains Mono",ui-monospace,monospace}
+code{font-size:.92em;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+header{padding:22px clamp(16px,4vw,40px) 18px;border-bottom:4px solid var(--ink)}
+header p{margin:6px 0 0;color:var(--soft);max-width:70ch}
+.wrap{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px;padding:22px clamp(16px,4vw,40px) 60px}
+nav h3{font:600 13px Inter,sans-serif;color:var(--soft);margin:16px 0 6px}
+nav button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:none;border:0;color:var(--ink);font:15px Inter,sans-serif;padding:10px 10px;border-radius:8px;cursor:pointer;min-height:44px}
+nav button[aria-current=true]{background:var(--ink);color:var(--bg)}
+nav button:hover:not([aria-current=true]){background:var(--panel)}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid currentColor;flex:none}
+.dot.done{background:var(--ok);border-color:var(--ok)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.statement p{margin:0 0 10px;max-width:72ch}.statement ol{margin:0 0 10px;padding-left:22px}
+.statement table{border-collapse:collapse;margin:6px 0 12px;font-size:15px}
+.statement th,.statement td{border:1px solid var(--line);padding:5px 12px;text-align:center}
+.statement th{background:var(--code)}
+.f{font-family:"Space Grotesk",sans-serif;font-size:18px}
+.tip{color:var(--soft)}
+.editor{display:flex;margin-top:16px;border:2px solid var(--ink);border-radius:12px;background:var(--code);overflow:hidden}
+.gutter{padding:12px 8px 12px 12px;text-align:right;color:var(--soft);font-size:15px;line-height:1.6;user-select:none;white-space:pre;border-right:1px solid var(--line)}
+textarea{flex:1;border:0;outline:0;resize:vertical;min-height:260px;padding:12px 14px;background:transparent;color:var(--ink);font-size:15px;line-height:1.6;white-space:pre;overflow:auto;tab-size:4}
+.editor:focus-within{box-shadow:0 0 0 3px var(--accent)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid var(--ink);background:var(--panel);color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--ink);color:var(--bg)}
+.btn.hot{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.45;cursor:wait}
+.btn:focus-visible,nav button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hint{color:var(--soft);font-size:14px;align-self:center}
+.out{margin:0;padding:12px 14px;border-radius:10px;background:var(--code);border:1px solid var(--line);white-space:pre-wrap;font-size:14px;min-height:48px;overflow-x:auto}
+.err{color:var(--bad)}
+.verdict{margin-top:10px;padding:10px 14px;border-radius:10px;font-weight:600;border-left:6px solid}
+.verdict.ok{border-color:var(--ok);color:var(--ok);background:var(--code)}
+.verdict.bad{border-color:var(--bad);color:var(--bad);background:var(--code)}
+.tutor{margin-top:22px;border-top:4px solid var(--accent)}
+.tutor h2{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.lvl{font:600 13px Inter,sans-serif;color:var(--accent)}
+.ask{display:flex;gap:10px;flex-wrap:wrap}
+.ask input{flex:1 1 260px;font:16px Inter,sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:2px solid var(--line);background:var(--code);color:var(--ink)}
+.msgs{display:grid;gap:10px;margin-top:14px}
+.msg{padding:12px 14px;border-radius:10px;background:var(--code);border:1px solid var(--line)}
+.msg.me{border-style:dashed;color:var(--soft)}
+.msg p{margin:0 0 8px}.msg p:last-child{margin:0}
+.msg pre{background:var(--panel);padding:8px 10px;border-radius:8px;overflow-x:auto}
+.status{font-size:14px;color:var(--soft);margin:8px 0 0}
+.note{font-size:13px;color:var(--soft);margin-top:10px}
+@media(max-width:820px){.wrap{grid-template-columns:minmax(0,1fr)}nav{display:flex;gap:6px;overflow-x:auto}nav h3{display:none}nav button{width:auto;white-space:nowrap}}
+@media(prefers-reduced-motion:no-preference){.btn{transition:transform .1s}.btn:active{transform:translateY(1px)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Python practice for supply chain analytics</h1>
+  <p>Write your code, press <b>Run</b>, then <b>Check my answer</b>. Stuck? <b>Ask the tutor</b>: it explains what went wrong and gives you a hint, but never the solution.</p>
+</header>
+
+<div class="wrap">
+  <nav id="nav" aria-label="Exercises"></nav>
+  <main>
+    <section class="card">
+      <h2 id="title">Loading…</h2>
+      <div id="statement" class="statement"></div>
+    </section>
+
+    <div class="editor">
+      <div class="gutter" id="gutter" aria-hidden="true">1</div>
+      <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Your Python code"></textarea>
+    </div>
+
+    <div class="bar">
+      <button class="btn primary" id="run" disabled>Run</button>
+      <button class="btn" id="check" disabled>Check my answer</button>
+      <button class="btn" id="reset">Reset code</button>
+      <span class="hint" id="pystatus">Loading Python in your browser…</span>
+    </div>
+
+    <pre class="out" id="out" aria-live="polite">Your output appears here.</pre>
+    <div id="verdict"></div>
+
+    <section class="tutor card" id="tutorBox">
+      <h2>Ask the tutor <span class="lvl" id="lvl"></span></h2>
+      <div class="ask">
+        <input id="question" maxlength="300" placeholder="Optional: what are you unsure about?">
+        <button class="btn hot" id="askBtn">Ask the tutor</button>
+      </div>
+      <p class="status" id="tstatus"></p>
+      <p class="status" id="who"></p>
+      <div class="msgs" id="msgs"></div>
+      <p class="note">The tutor sees your code, its output and your question, nothing else. It's an AI and can make mistakes: if something sounds wrong, ask your instructor.</p>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
+<script type="module">
+import { EXERCISES } from "./exercises.js";
+import { TUTOR_RULES, buildTutorMessage, stripTags } from "./tutor-prompt.js";
+
+// ---- Settings -------------------------------------------------------------
+// Choose ONE way to run the tutor (see README):
+// 1. Your own tutor server (student IDs, hint limits): paste the worker's URL here.
+const TUTOR_URL = "https://sc-python-tutor.ace-desci.workers.dev";
+// 2. Fallback with no server and no limits: a link to an AI chat your school
+//    approves (used only when TUTOR_URL is empty). "Ask the tutor" then copies
+//    the exercise and the student's code and opens that chat, where they paste it.
+const CHAT_URL = "";
+// ---------------------------------------------------------------------------
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Saved progress (this browser only)
+const KEY = "sc-python-tutor:v1";
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch {}
+saved.code ??= {}; saved.solved ??= {}; saved.hints ??= {};
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
+
+let current = EXERCISES[0];
+let last = {}; // last run result per exercise: { code, output, error, checkMessage }
+const startId = location.hash.slice(1);
+if (EXERCISES.some((e) => e.id === startId)) current = EXERCISES.find((e) => e.id === startId);
+
+// ---- Navigation -----------------------------------------------------------
+function renderNav() {
+  const groups = [...new Set(EXERCISES.map((e) => e.session))];
+  $("nav").innerHTML = groups.map((g) =>
+    `<h3>${esc(g)}</h3>` + EXERCISES.filter((e) => e.session === g).map((e) =>
+      `<button data-id="${e.id}" aria-current="${e.id === current.id}"><span class="dot ${saved.solved[e.id] ? "done" : ""}"></span>${esc(e.title)}</button>`
+    ).join("")
+  ).join("");
+}
+$("nav").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-id]");
+  if (b) { location.hash = b.dataset.id; }
+});
+addEventListener("hashchange", () => {
+  const e = EXERCISES.find((x) => x.id === location.hash.slice(1));
+  if (e) open(e);
+});
+
+function open(ex) {
+  current = ex;
+  $("title").textContent = ex.title;
+  $("statement").innerHTML = ex.statement; // our own content
+  $("code").value = saved.code[ex.id] ?? ex.starter;
+  updateGutter();
+  $("out").textContent = "Your output appears here.";
+  $("out").classList.remove("err");
+  $("verdict").innerHTML = "";
+  $("question").value = "";
+  $("tstatus").textContent = "";
+  renderHints();
+  renderNav();
+}
+
+// ---- Editor ---------------------------------------------------------------
+const ta = $("code");
+function updateGutter() {
+  const n = ta.value.split("\n").length;
+  $("gutter").textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n");
+}
+ta.addEventListener("input", () => { saved.code[current.id] = ta.value; persist(); updateGutter(); });
+ta.addEventListener("scroll", () => { $("gutter").scrollTop = ta.scrollTop; });
+ta.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); runAndCheck(true); return; }
+  if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); insert("    "); return; }
+  if (e.key === "Enter") {
+    const before = ta.value.slice(0, ta.selectionStart);
+    const line = before.split("\n").pop();
+    let indent = line.match(/^\s*/)[0];
+    if (/:\s*(#.*)?$/.test(line)) indent += "    ";
+    e.preventDefault(); insert("\n" + indent);
+  }
+});
+function insert(text) {
+  const s = ta.selectionStart, t = ta.selectionEnd;
+  ta.setRangeText(text, s, t, "end");
+  ta.dispatchEvent(new Event("input"));
+}
+$("reset").addEventListener("click", () => {
+  ta.value = current.starter; delete saved.code[current.id]; persist(); updateGutter(); ta.focus();
+});
+
+// ---- Python (runs in the student's browser) -------------------------------
+const HARNESS = `
+import sys, io, json, math, traceback
+
+class _TooLong(Exception):
+    pass
+
+def run_student(code, check_src, limit=2_000_000):
+    buf = io.StringIO()
+    old = sys.stdout, sys.stderr
+    sys.stdout = sys.stderr = buf
+    steps = [0]
+    def tracer(frame, event, arg):
+        if frame.f_code.co_filename != "your_code":
+            return None
+        steps[0] += 1
+        if steps[0] > limit:
+            raise _TooLong()
+        return tracer
+    ns = {"__name__": "__main__"}
+    err = None
+    try:
+        compiled = compile(code, "your_code", "exec")
+        sys.settrace(tracer)
+        try:
+            exec(compiled, ns)
+        finally:
+            sys.settrace(None)
+    except _TooLong:
+        err = "Your code ran for too long. Is there a loop that never ends?"
+    except SyntaxError as e:
+        where = f" on line {e.lineno}" if e.lineno else ""
+        text = f"\\n    {e.text.rstrip()}" if e.text else ""
+        err = f"{type(e).__name__}{where}: {e.msg}{text}"
+    except Exception as e:
+        frames = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == "your_code"]
+        where = f" on line {frames[-1].lineno}" if frames else ""
+        err = f"{type(e).__name__}{where}: {e}"
+    finally:
+        sys.stdout, sys.stderr = old
+    check = None
+    if check_src is not None:
+        if err:
+            check = {"ok": False, "msg": "Fix the error first, then check again."}
+        else:
+            cns = {"math": math}
+            try:
+                exec(check_src, cns)
+                ok, msg = cns["check"](ns, code)
+            except Exception as e:
+                ok, msg = False, f"Checking your answer caused an error: {type(e).__name__}: {e}"
+            check = {"ok": bool(ok), "msg": msg}
+    return json.dumps({"output": buf.getvalue()[:5000], "error": err, "check": check})
+`;
+
+let py = null;
+(async () => {
+  try {
+    py = await loadPyodide();
+    py.runPython(HARNESS);
+    $("pystatus").textContent = "Python is ready. Tip: Shift+Enter runs and checks.";
+    $("run").disabled = $("check").disabled = false;
+  } catch (e) {
+    $("pystatus").textContent = "Python could not load. Check your internet connection and reload the page.";
+  }
+})();
+
+function runPython(withCheck) {
+  py.globals.set("_code", ta.value);
+  py.globals.set("_check", withCheck ? current.check : null);
+  const r = JSON.parse(py.runPython("run_student(_code, _check)"));
+  last[current.id] = { code: ta.value, output: r.output, error: r.error, checkMessage: r.check ? (r.check.ok ? "PASSED: " : "FAILED: ") + r.check.msg : "" };
+  return r;
+}
+
+function runAndCheck(withCheck) {
+  if (!py) return;
+  const r = runPython(withCheck);
+  const out = $("out");
+  out.classList.toggle("err", !!r.error);
+  out.textContent = (r.output || "") + (r.error ? (r.output ? "\n" : "") + r.error : "") || "(Your code ran but printed nothing.)";
+  $("verdict").innerHTML = "";
+  if (r.check) {
+    const d = document.createElement("div");
+    d.className = "verdict " + (r.check.ok ? "ok" : "bad");
+    d.textContent = (r.check.ok ? "✓ " : "Not yet: ") + r.check.msg;
+    $("verdict").append(d);
+    if (r.check.ok && !saved.solved[current.id]) { saved.solved[current.id] = true; persist(); renderNav(); }
+  }
+}
+$("run").addEventListener("click", () => runAndCheck(false));
+$("check").addEventListener("click", () => runAndCheck(true));
+
+// ---- Tutor ----------------------------------------------------------------
+function hintList() { return (saved.hints[current.id] ??= []); }
+function level() { return Math.min(3, hintList().filter((h) => h.role === "tutor" || h.role === "chat").length + 1); }
+function renderHints() {
+  const lv = level();
+  $("lvl").textContent = ["", "hint level 1 of 3: a nudge", "hint level 2 of 3: where to look", "hint level 3 of 3: what to change"][lv];
+  $("msgs").innerHTML = hintList().slice().reverse().map((h) =>
+    `<div class="msg ${h.role === "tutor" ? "" : "me"}">${h.role === "me" ? "You asked: " + esc(h.text) : h.role === "chat" ? "Sent to the AI chat" + (h.text ? ": " + esc(h.text) : "") : md(h.text)}</div>`
+  ).join("");
+}
+function md(text) {
+  const parts = esc(text).split(/```(?:python)?\n?([\s\S]*?)```/g);
+  return parts.map((p, i) => i % 2 ? `<pre>${p}</pre>` :
+    p.split(/\n{2,}/).filter((x) => x.trim()).map((para) =>
+      "<p>" + para.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>") + "</p>"
+    ).join("")
+  ).join("");
+}
+
+let sample = null;
+if (!TUTOR_URL && !CHAT_URL && window.claude?.use) {
+  window.claude.use("sample").then((s) => { sample = s; }).catch(() => {});
+}
+
+async function askTutor(payload) {
+  if (TUTOR_URL) {
+    if (!saved.studentId) {
+      payload.studentId = await askStudentId("Enter your student ID to use the tutor:");
+      if (!payload.studentId) throw new Error("Your student ID is needed to use the tutor.");
+    }
+    const res = await fetch(TUTOR_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const data = await res.json().catch(() => ({}));
+    if (data.error === "need_id" || data.error === "unknown_id") {
+      delete saved.studentId; persist(); showWho();
+      payload.studentId = await askStudentId(data.message);
+      if (!payload.studentId) throw new Error("Your student ID is needed to use the tutor.");
+      return askTutor(payload);
+    }
+    if (!res.ok) throw new Error(data.message || "The tutor is unavailable right now.");
+    if (typeof data.remaining === "number") { saved.remaining = data.remaining; persist(); showWho(); }
+    return data.reply;
+  }
+  if (sample) {
+    // Preview mode inside Claude: same rules and message as the real server, no student ID.
+    const msg = buildTutorMessage(current, payload);
+    const r = await sample(TUTOR_RULES + "\n\n---\n\n" + msg, { cache: false });
+    return r.text;
+  }
+  throw new Error("The tutor is not set up on this page yet (no server address).");
+}
+
+function askStudentId(prompt) {
+  // A small built-in box (browser pop-ups are not used).
+  return new Promise((resolve) => {
+    const box = document.createElement("div");
+    box.className = "msg";
+    box.innerHTML = `<p></p><div class="ask"><input id="sid" maxlength="40" autocomplete="off" inputmode="text" aria-label="Student ID"><button class="btn primary" id="sidok">OK</button></div>`;
+    box.querySelector("p").textContent = prompt;
+    $("msgs").prepend(box);
+    const done = () => {
+      const v = box.querySelector("#sid").value.replace(/\s+/g, "");
+      if (v) { saved.studentId = v; persist(); showWho(); }
+      box.remove(); resolve(v);
+    };
+    box.querySelector("#sidok").addEventListener("click", done);
+    box.querySelector("#sid").addEventListener("keydown", (e) => { if (e.key === "Enter") done(); });
+    box.querySelector("#sid").focus();
+  });
+}
+
+function showWho() {
+  const w = $("who");
+  if (!TUTOR_URL || !saved.studentId) { w.textContent = ""; return; }
+  const left = typeof saved.remaining === "number" ? ` · ${saved.remaining} hints left today` : "";
+  w.innerHTML = `Student ID ${esc(saved.studentId)}${left} · <a href="#" id="chg">change</a>`;
+  $("chg").addEventListener("click", (e) => { e.preventDefault(); delete saved.studentId; delete saved.remaining; persist(); showWho(); });
+}
+showWho();
+
+$("askBtn").addEventListener("click", async () => {
+  if (!py) return;
+  const btn = $("askBtn");
+  // Always look at the code as it is now.
+  runAndCheck(true);
+  const r = last[current.id];
+  const question = $("question").value.trim();
+  const tutorHints = hintList().filter((h) => h.role === "tutor").map((h) => h.text);
+  const payload = {
+    exerciseId: current.id, exerciseTitle: current.title, exerciseSession: current.session, exerciseText: stripTags(current.statement),
+    code: r.code, output: r.output, error: r.error, checkMessage: r.checkMessage,
+    question, hintLevel: level(), previousHints: tutorHints.slice(-3), studentId: saved.studentId,
+  };
+  if (!TUTOR_URL && CHAT_URL) { askChat(payload); return; }
+  btn.disabled = true; $("tstatus").textContent = "The tutor is reading your code…";
+  try {
+    const reply = await askTutor(payload);
+    if (question) hintList().push({ role: "me", text: question });
+    hintList().push({ role: "tutor", text: reply });
+    persist(); $("question").value = ""; $("tstatus").textContent = "";
+    renderHints();
+  } catch (e) {
+    $("tstatus").textContent = e.message || "The tutor is unavailable right now.";
+  } finally {
+    btn.disabled = false;
+  }
+});
+$("question").addEventListener("keydown", (e) => { if (e.key === "Enter") $("askBtn").click(); });
+
+// ---- Fallback: copy to an outside AI chat (no server) ----------------------
+function copyText(text) {
+  try { return navigator.clipboard.writeText(text).then(() => true, () => false); }
+  catch { return Promise.resolve(false); }
+}
+function askChat(payload) {
+  const text = "Please help me with this exercise (sent from the practice page).\n\n" +
+    buildTutorMessage(current, { ...payload, previousHints: [] });
+  const copied = copyText(text);              // start the copy while this page has focus
+  try { window.open(CHAT_URL, "_blank", "noopener"); } catch {}
+  hintList().push({ role: "chat", text: payload.question });
+  persist(); $("question").value = ""; renderHints();
+
+  const box = document.createElement("div");
+  box.className = "msg";
+  box.innerHTML = `<p></p>
+    <div class="bar"><a class="btn hot" target="_blank" rel="noopener" id="chatgo">Open the tutor</a>
+    <button class="btn" id="chatcopy">Copy again</button></div>
+    <details><summary>Show what was copied</summary><pre></pre></details>`;
+  box.querySelector("#chatgo").href = CHAT_URL;
+  box.querySelector("pre").textContent = text;
+  const say = (ok) => box.querySelector("p").textContent = ok
+    ? "Your exercise and code are copied. In the chat tab, paste them (Ctrl+V, or Cmd+V on a Mac) and press Enter. If no tab opened, press Open the tutor."
+    : "Copying didn't work in this browser. Open “Show what was copied”, select the text, copy it, then press Open the tutor and paste it there.";
+  copied.then(say);
+  box.querySelector("#chatcopy").addEventListener("click", () => copyText(text).then((ok) => { say(ok); if (ok) $("tstatus").textContent = "Copied again."; }));
+  $("msgs").prepend(box);
+}
+if (!TUTOR_URL && CHAT_URL) {
+  document.querySelector("#tutorBox .note").textContent =
+    "The tutor runs in an outside AI chat and sees only what you paste there. It's an AI and can make mistakes: if something sounds wrong, ask your instructor.";
+}
+
+open(current);
+</script>
+</body>
+</html>
