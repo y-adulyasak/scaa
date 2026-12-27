@@ -72,6 +72,56 @@ const wt = (n) => WT.slice(0, n).join("");
 const CEREAL_LEARN_NOTE = `<p class="tip">Ready for you: the cereal data is already loaded in <code>df</code>, and pandas is imported as <code>pd</code>.</p>`;
 const WT_TABLE = `<p class="story">The file <code>day-case-waiting-times.csv</code> gives, for each quarter, the number of patients waiting for a day case admission in the Health and Social Care (HSC) Trusts of Northern Ireland, by trust, specialty, programme of care and waiting time band (<a href="https://data.world/datagov-uk/a593a0b3-29ef-48f2-b2b2-ceb83d841a3c" target="_blank" rel="noopener">original data</a>). The last 7 columns count patients by waiting time: <code>0-6_weeks</code>, <code>&gt;6-13_weeks</code>, <code>&gt;13-21_weeks</code>, <code>&gt;21-26_weeks</code>, <code>&gt;26-52_weeks</code>, <code>&gt;52_weeks</code> and <code>&gt;26-30_weeks</code>.</p>`;
 
+const VAL_SIM = `import pandas as pd
+
+def simulate(demand, init_inv, lead_time, s, S, fault=None):
+    """Simulate a periodic (s, S) policy and return one row per week."""
+    demand = list(demand)
+    n = len(demand)
+    receipt = [0] * (n + lead_time + 1)   # units arriving in each week
+    rows = []
+    inv = init_inv
+
+    for t in range(n):
+        start = inv
+        end = start + receipt[t] - demand[t]
+        if fault == 'no_backlog':         # mistake: negative inventory reset to 0
+            end = max(0, end)
+
+        in_transit = sum(receipt[t+1 : t+lead_time])
+        if fault == 'no_in_transit':      # mistake: forgets orders on the way
+            in_transit = 0
+        position = end + in_transit
+
+        order = 0
+        if position < s:
+            order = S - position
+            if fault == 'fixed_order':    # mistake: orders S - s every time
+                order = S - s
+            arrival = t + lead_time
+            if fault == 'early_arrival':  # mistake: lead time one week too short
+                arrival = t + lead_time - 1
+            receipt[arrival] += order
+
+        rows.append([start, receipt[t], demand[t], end, order])
+        inv = end
+
+    columns = ['Start_Inv', 'Receipt', 'Demand', 'Ending_Inv', 'Order']
+    df = pd.DataFrame(rows, columns=columns, index=range(1, n + 1))
+    df.index.name = 'Week'
+    return df
+
+def simulate_ai(demand, init_inv, lead_time, s, S):
+    return simulate(demand, init_inv, lead_time, s, S, fault='no_in_transit')
+
+case = pd.DataFrame({
+    'Demand': [15, 30, 15, 15, 15, 15],
+    'Expected_Inv': [25, -5, -20, 20, 5, -10],
+    'Expected_Order': [0, 55, 0, 0, 45, 0],
+}, index=range(1, 7))
+`;
+const VAL_DEMAND = "demand = pd.read_csv('DemandScenarios.csv', index_col='Week')['Scenario1']\nr_ai = simulate_ai(demand, 27, 2, 25, 70)\n";
+
 export const EXERCISES = [
   // ------------------------------------------------------------------ Before
   {
@@ -357,6 +407,170 @@ def check(ns, code):
     if "UNITS" not in code:
         return False, "Plot the UNITS column: one['UNITS'].plot() or one.UNITS.plot()."
     return True, "Correct! Your chart is below the output: weekly sales jump in some weeks, often when the product is in the flyer."
+`,
+  },
+  // ------------------------------------------------------------------ Before: validation
+  {
+    id: "s4-before-val-hand",
+    session: "Session 4",
+    part: "Before class",
+    title: "8. Validation: solve a case by hand",
+    packages: PD,
+    learn: `
+<p><b>Running is not the same as right.</b> Python tells you about a syntax error or a wrong column name. It says nothing when the logic is wrong: you still get a table, a chart and a wrong decision. Code written by an AI assistant can have exactly this kind of mistake.</p>
+<p>The first check is a small case you solve by hand, <b>before</b> running the code. Then you compare the code's answer with yours.</p>
+<p>The (s, S) policy: at the end of each week, look at the <b>inventory position</b> = ending inventory + units already ordered but not arrived yet. If it is below <code>s</code>, order <code>S - position</code>. The order arrives <i>lead time</i> weeks later. Unmet demand is backlogged, so the inventory can be negative.</p>`,
+    statement: `
+<p>Policy: <b>s = 20</b>, <b>S = 50</b>, lead time = <b>2 weeks</b>, initial inventory = <b>40</b>. An order placed at the end of week <i>t</i> arrives at the start of week <i>t</i> + 2.</p>
+<table>
+<tr><th>Week</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr>
+<tr><td>Demand</td><td>15</td><td>30</td><td>15</td><td>15</td><td>15</td><td>15</td></tr>
+</table>
+<p>Work out, week by week, the <b>ending inventory</b> and the <b>quantity ordered</b>. Type your answers in the two lists, one number per week. Week 1 is done for you: 40 - 15 = 25, and 25 is not below 20, so no order.</p>
+<p class="tip">Watch out for week 3 (is anything already on the way?) and week 4 (is 20 below 20?).</p>`,
+    starter: "# ending inventory of weeks 1 to 6\nexpected_inv = [25, ___, ___, ___, ___, ___]\n\n# quantity ordered at the end of weeks 1 to 6\nexpected_order = [0, ___, ___, ___, ___, ___]\n\nprint(expected_inv)\nprint(expected_order)\n",
+    check: H + `
+INV = [25, -5, -20, 20, 5, -10]
+ORD = [0, 55, 0, 0, 45, 0]
+WHY = {
+    2: "Week 2: 25 - 30 = -5 (a backlog). The position -5 is below 20, so order 50 - (-5) = 55.",
+    3: "Week 3: -5 - 15 = -20. The 55 units ordered in week 2 are still on the way, so the position is -20 + 55 = 35: no new order.",
+    4: "Week 4: the 55 units arrive, so -20 + 55 - 15 = 20. 20 is not below 20, so no order.",
+    5: "Week 5: 20 - 15 = 5, below 20 with nothing on the way, so order 50 - 5 = 45.",
+    6: "Week 6: 5 - 15 = -10. The 45 units are on the way (position 35), so no order.",
+}
+def check(ns, code):
+    for name in ("expected_inv", "expected_order"):
+        e = _has(ns, name)
+        if e:
+            return False, e
+        v = ns[name]
+        if not isinstance(v, list) or len(v) != 6:
+            return False, f"{name} should be a list of 6 numbers, one per week."
+    for w in range(6):
+        if ns["expected_inv"][w] != INV[w] or ns["expected_order"][w] != ORD[w]:
+            return False, f"Week {w + 1} doesn't match yet. Go back to that week and redo it step by step: ending inventory = start + receipt - demand, then position = ending + units on the way."
+    return True, "Correct! You now have a known answer to test any simulation against. " + " ".join(WHY.values())
+`,
+  },
+  {
+    id: "s4-before-val-compare",
+    session: "Session 4",
+    part: "Before class",
+    title: "9. Validation: test two versions of the code",
+    packages: PD,
+    setup: VAL_SIM,
+    learn: `
+<p>Two versions of the simulation are ready: <code>simulate(...)</code>, and <code>simulate_ai(...)</code>, written by an AI assistant from a short description. Both run without any error and return a DataFrame with one row per week and the columns <code>Start_Inv</code>, <code>Receipt</code>, <code>Demand</code>, <code>Ending_Inv</code> and <code>Order</code>.</p>
+<pre>result = simulate(demand, init_inv=40, lead_time=2, s=20, S=50)</pre>
+<p>Comparing two Series with <code>==</code> gives a Series of True and False, one per row. <code>&amp;</code> combines two of them: True only where both are True.</p>`,
+    statement: `
+<p>The table <code>case</code> holds the six-week case from step 8: the columns <code>Demand</code>, <code>Expected_Inv</code> and <code>Expected_Order</code>, with the weeks 1 to 6 as the index.</p>
+<ol>
+<li>Run <code>simulate</code> on <code>case['Demand']</code> with the policy of step 8, and save the result in <code>result</code>.</li>
+<li>Make <code>ok</code>: True in the weeks where both <code>Ending_Inv</code> and <code>Order</code> match the expected values.</li>
+<li>Do the same with <code>simulate_ai</code>, in <code>result_ai</code> and <code>ok_ai</code>.</li>
+</ol>
+<p class="tip">One False is enough: stop and look for the reason.</p>`,
+    starter: "# 1. the code to test\nresult = simulate(case['Demand'], init_inv=40, lead_time=2, s=20, S=50)\n\n# 2. compare with the answer solved by hand\nok = (result['Ending_Inv'] == case['Expected_Inv'])\nok = ok & (___)\nprint(ok)\n\n# 3. the same for the AI's version\n" + START + "print(ok_ai)\n",
+    check: H + `
+def check(ns, code):
+    for name in ("result", "ok", "result_ai", "ok_ai"):
+        e = _has(ns, name)
+        if e:
+            return False, e
+    ok, ok_ai = ns["ok"], ns["ok_ai"]
+    if not isinstance(ok, pd.Series) or len(ok) != 6:
+        return False, "ok should be a Series with one True or False per week: compare two columns with ==."
+    if not bool(ok.all()):
+        return False, "ok has a False for the correct code. Check that result uses init_inv=40, lead_time=2, s=20, S=50, and that you compare Order with Expected_Order."
+    import re
+    ok_lines = " ".join(l for l in code.split("\\n") if re.match(r"\\s*ok\\s*=", l))
+    if "['Order']" not in ok_lines and '["Order"]' not in ok_lines and ".Order" not in ok_lines:
+        return False, "ok should also compare result['Order'] with case['Expected_Order']."
+    if not isinstance(ok_ai, pd.Series) or len(ok_ai) != 6:
+        return False, "ok_ai should be a Series with one True or False per week, like ok."
+    if "simulate_ai" not in code:
+        return False, "Run simulate_ai(...) for result_ai."
+    if list(ok_ai.astype(bool)) != [True, True, False, True, False, False]:
+        return False, "ok_ai doesn't look right yet. Build it exactly like ok, but from result_ai, with the same policy values."
+    return True, "Correct! The AI's version fails in weeks 3, 5 and 6. In week 3 it orders again although 55 units are already on the way: it forgets the orders in transit. Six rows of data catch an error that 52 weeks of results would hide."
+`,
+  },
+  {
+    id: "s4-before-val-rules",
+    session: "Session 4",
+    part: "Before class",
+    title: "10. Validation: rules and an extreme case",
+    packages: PD,
+    data: ["EN/S04_Data_Structures_2/DemandScenarios.csv"],
+    setup: VAL_SIM + VAL_DEMAND,
+    learn: `
+<p>A case solved by hand is one check. Others need no hand calculation at all:</p>
+<ul>
+<li><b>Rules that always hold.</b> With an order-up-to level S, the stock can never go above S. And no units appear or disappear: initial inventory + everything received - everything demanded = the last ending inventory.</li>
+<li><b>Extreme cases with an obvious answer.</b> An empty warehouse and no demand at all: the code should order S once, then nothing.</li>
+</ul>
+<p><code>(r['Ending_Inv'] &lt;= S).all()</code> is True only if the condition holds in every week. <code>.sum()</code> adds up a column and <code>.iloc[-1]</code> gives its last value.</p>`,
+    statement: `
+<p>Ready for you: <code>r_ai = simulate_ai(demand, 27, 2, 25, 70)</code>, the AI's version run on 52 weeks of demand (<code>demand</code>), with initial inventory 27, lead time 2, s = 25 and S = 70.</p>
+<ol>
+<li><code>stock_ok</code>: is <code>Ending_Inv</code> at most 70 in every week?</li>
+<li><code>balance_ok</code>: is 27 + total <code>Receipt</code> - total <code>Demand</code> equal to the last <code>Ending_Inv</code>?</li>
+<li><code>extreme_ok</code>: run <code>simulate_ai([0] * 10, 0, 2, 20, 50)</code> (10 weeks, no demand, empty warehouse, s = 20, S = 50). Does it order exactly 50 units in total?</li>
+</ol>`,
+    starter: "S = 70\n\n# 1. stock never above S\nstock_ok = (r_ai['Ending_Inv'] <= S).all()\n\n# 2. units balance\nbalance_ok = 27 + r_ai['Receipt'].sum() - ___ == ___\n\n# 3. extreme case\nr_ext = simulate_ai([0] * 10, 0, 2, 20, 50)\n" + START + "\nprint(stock_ok, balance_ok, extreme_ok)\n",
+    check: H + `
+def check(ns, code):
+    for name in ("stock_ok", "balance_ok", "extreme_ok"):
+        e = _has(ns, name)
+        if e:
+            return False, e
+    got = [bool(ns[n]) for n in ("stock_ok", "balance_ok", "extreme_ok")]
+    if got[0]:
+        return False, "stock_ok should be False here: the AI's version goes above 70 in some weeks. Compare r_ai['Ending_Inv'] with S and add .all()."
+    if not got[1]:
+        return False, "balance_ok should be True: 27 + r_ai['Receipt'].sum() - r_ai['Demand'].sum() == r_ai['Ending_Inv'].iloc[-1]."
+    if got[2]:
+        return False, "extreme_ok should be False: add up r_ext['Order'] with .sum() and compare it with 50."
+    if "r_ext[" not in code:
+        return False, "Use r_ext for the extreme case: extreme_ok = r_ext['Order'].sum() == 50."
+    return True, "Correct! Two of the three checks catch the AI's mistake: its stock goes above S, and in the empty warehouse it keeps ordering. Units still balance, so no single check catches everything."
+`,
+  },
+  {
+    id: "s4-before-val-sense",
+    session: "Session 4",
+    part: "Before class",
+    title: "11. Validation: does it make business sense?",
+    packages: PD,
+    data: ["EN/S04_Data_Structures_2/DemandScenarios.csv"],
+    setup: VAL_SIM + VAL_DEMAND,
+    learn: `
+<p>The last check asks whether the results behave like the business. A higher reorder point <code>s</code> means ordering earlier, so it should give <b>more stock</b> and <b>fewer weeks short</b>. If your simulation says the opposite, stop.</p>
+<p>Two useful columns from a result <code>r</code>:</p>
+<pre>stock = r['Ending_Inv'].clip(lower=0)    # units in stock, 0 when backlogged
+weeks_short = (r['Ending_Inv'] &lt; 0).sum()  # how many weeks with a backlog</pre>`,
+    statement: `
+<p>Run the correct <code>simulate</code> on the 52 weeks of <code>demand</code>, with initial inventory 27 and lead time 2, for <b>s = 15, 20, 25, 30, 35</b>, each time with <b>S = s + 45</b>.</p>
+<p>For each s, add a row to <code>rows</code> with the average stock and the number of weeks short. Then <code>sense</code> turns the rows into a DataFrame.</p>`,
+    starter: "rows = []\nfor s in [15, 20, 25, 30, 35]:\n    r = simulate(demand, 27, 2, s, s + 45)\n    avg_stock = r['Ending_Inv'].clip(lower=0).mean()\n    weeks_short = ___\n    rows.append([s, round(avg_stock, 1), weeks_short])\n\nsense = pd.DataFrame(rows, columns=['s', 'Avg stock', 'Weeks short']).set_index('s')\nprint(sense)\n",
+    check: H + `
+def check(ns, code):
+    e = _has(ns, "sense")
+    if e:
+        return False, e
+    d = ns["sense"]
+    if not isinstance(d, pd.DataFrame) or list(d.index) != [15, 20, 25, 30, 35]:
+        return False, "sense should be a DataFrame with s = 15, 20, 25, 30, 35 as its index."
+    for col in ("Avg stock", "Weeks short"):
+        if col not in d.columns:
+            return False, f"sense needs a column named {col!r}."
+    if [round(float(x), 1) for x in d["Avg stock"]] != [12.6, 16.0, 19.9, 24.3, 29.0]:
+        return False, "The average stock doesn't match yet. Use S = s + 45, initial inventory 27 and lead time 2, and average r['Ending_Inv'].clip(lower=0)."
+    if [int(x) for x in d["Weeks short"]] != [18, 13, 7, 4, 2]:
+        return False, "Weeks short doesn't match yet. Count the weeks with a negative ending inventory: (r['Ending_Inv'] < 0).sum()."
+    return True, "Correct! As s goes up from 15 to 35, the average stock rises from 12.6 to 29.0 and the weeks short fall from 18 to 2: the simulation behaves like the business. Together, the four checks catch most mistakes, including the ones that look like good news."
 `,
   },
   // ------------------------------------------------------------------ During
