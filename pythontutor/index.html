@@ -358,7 +358,9 @@ let py = null;
 })();
 
 // Some sessions need extra Python packages (pandas, charts) or data files.
-// ex.packages: ["pandas", "matplotlib"], ex.data: ["InvPolicy.csv"] (served from data/)
+// ex.packages: ["pandas", "matplotlib"], ex.data: ["EN/S04_Data_Structures_2/InvPolicy.csv"]
+// (paths in the course repository; the file is copied next to the code under its own name)
+const DATA_BASE = "https://raw.githubusercontent.com/y-adulyasak/scanalytics/master/";
 const loadedPkgs = new Set(), loadedData = new Set();
 async function prepare(ex) {
   const pkgs = (ex.packages || []).filter((p) => !loadedPkgs.has(p));
@@ -372,9 +374,9 @@ async function prepare(ex) {
     if (pkgs.includes("pandas")) py.runPython("import pandas as _pd; _pd.set_option('display.width', 110); _pd.set_option('display.max_columns', 30)");
   }
   for (const f of files) {
-    const res = await fetch("data/" + f);
-    if (!res.ok) throw new Error("could not load data/" + f);
-    py.FS.writeFile(f, new Uint8Array(await res.arrayBuffer()));
+    const res = await fetch(DATA_BASE + f);
+    if (!res.ok) throw new Error("could not load " + f);
+    py.FS.writeFile(f.split("/").pop(), new Uint8Array(await res.arrayBuffer()));
     loadedData.add(f);
   }
   status.textContent = before;

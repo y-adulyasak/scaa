@@ -1,7 +1,7 @@
 // Session 4 exercises: pandas DataFrames (data structures II) and data preprocessing.
 // See s1.js for what each field means. Extra fields used here:
 //   packages: Python packages the page loads before running (pandas, matplotlib for charts, scipy for density plots)
-//   data:     data files from the data/ folder, copied next to the student's code so pd.read_csv('name.csv') works
+//   data:     data files in the y-adulyasak/scanalytics repository, copied next to the student's code so pd.read_csv('name.csv') works
 // No reference solution is stored here.
 
 const START = "### start your code here ###\n\n\n### end your code here ###\n";
@@ -123,7 +123,7 @@ def check(ns, code):
     part: "Before class",
     title: "2. Read a data file",
     packages: PD,
-    data: ["salesCerealsOriginal.csv"],
+    data: ["EN/S04_Data_Structures_2/salesCerealsOriginal.csv"],
     learn: `
 <p>Most data comes from a file. <code>pd.read_csv('file.csv')</code> reads a CSV file (a table saved as text, which Excel can open too) into a DataFrame:</p>
 <pre>df = pd.read_csv('salesCerealsOriginal.csv', parse_dates=['WEEK_END_DATE'])</pre>
@@ -163,7 +163,7 @@ def check(ns, code):
     part: "Before class",
     title: "3. Pick columns and cells",
     packages: PD,
-    data: ["salesCerealsOriginal.csv"],
+    data: ["EN/S04_Data_Structures_2/salesCerealsOriginal.csv"],
     setup: CEREAL,
     learn: `
 <p>Ways to take part of a DataFrame:</p>
@@ -208,7 +208,7 @@ def check(ns, code):
     part: "Before class",
     title: "4. Keep only some rows",
     packages: PD,
-    data: ["salesCerealsOriginal.csv"],
+    data: ["EN/S04_Data_Structures_2/salesCerealsOriginal.csv"],
     setup: CEREAL,
     learn: `
 <p>A condition on a column gives True or False for each row. Put it inside <code>.loc[ ]</code> to keep only the rows where it's True:</p>
@@ -250,7 +250,7 @@ def check(ns, code):
     part: "Before class",
     title: "5. Summary numbers",
     packages: PD,
-    data: ["salesCerealsOriginal.csv"],
+    data: ["EN/S04_Data_Structures_2/salesCerealsOriginal.csv"],
     setup: CEREAL,
     learn: `
 <p>A column (Series) has summary methods:</p>
@@ -294,7 +294,7 @@ def check(ns, code):
     part: "Before class",
     title: "6. New column and group by",
     packages: PD,
-    data: ["salesCerealsOriginal.csv"],
+    data: ["EN/S04_Data_Structures_2/salesCerealsOriginal.csv"],
     setup: CEREAL,
     learn: `
 <p>A calculation on whole columns works row by row, and you can store it as a new column:</p>
@@ -338,7 +338,7 @@ def check(ns, code):
     part: "Before class",
     title: "7. A first chart",
     packages: PLOT,
-    data: ["salesCerealsOriginal.csv"],
+    data: ["EN/S04_Data_Structures_2/salesCerealsOriginal.csv"],
     setup: CEREAL,
     learn: `
 <p>A DataFrame or Series can draw itself with <code>.plot()</code>. The index goes on the horizontal axis. Some kinds of chart:</p>
@@ -366,7 +366,7 @@ def check(ns, code):
     part: "During class",
     title: "Ex 0. Read the inventory data",
     packages: PD,
-    data: ["InvPolicy.csv"],
+    data: ["EN/S04_Data_Structures_2/InvPolicy.csv"],
     statement: `
 <p>You'll compare two inventory policies, <b>P1</b> and <b>P2</b>, over the next 52 weeks of demand. The file <code>InvPolicy.csv</code> has, for each week and policy, the inventory at the end of the week (<code>P1_Ending_Inv</code>, <code>P2_Ending_Inv</code>) and the quantity ordered that week (<code>P1_Order</code>, <code>P2_Order</code>). A negative inventory means a backlog: demand that couldn't be served yet.</p>
 <p>Read the file into <code>df_inv</code>, with the column <code>'Week'</code> as the index. Then print the first 10 rows.</p>
@@ -393,7 +393,7 @@ def check(ns, code):
     part: "During class",
     title: "Ex 1.1 Average inventory and shortages",
     packages: PD,
-    data: ["InvPolicy.csv"],
+    data: ["EN/S04_Data_Structures_2/InvPolicy.csv"],
     setup: INV,
     statement: `
 <p>For each policy, compute:</p>
@@ -429,7 +429,7 @@ def check(ns, code):
     part: "During class",
     title: "Ex 1.2 Number and size of orders",
     packages: PD,
-    data: ["InvPolicy.csv"],
+    data: ["EN/S04_Data_Structures_2/InvPolicy.csv"],
     setup: INV,
     statement: `
 <p>For each policy, compute:</p>
@@ -466,7 +466,7 @@ def check(ns, code):
     part: "During class",
     title: "Ex 2. Charts of the inventory levels",
     packages: ["pandas", "matplotlib", "scipy"],
-    data: ["InvPolicy.csv"],
+    data: ["EN/S04_Data_Structures_2/InvPolicy.csv"],
     setup: INV,
     statement: `
 <p>Draw the ending inventory of both policies (columns <code>['P1_Ending_Inv', 'P2_Ending_Inv']</code>) for the <b>first 36 weeks</b>, as three charts:</p>
@@ -497,7 +497,7 @@ def check(ns, code):
     part: "During class",
     title: "Ex 3. Inventory cost of each week",
     packages: PD,
-    data: ["InvPolicy.csv"],
+    data: ["EN/S04_Data_Structures_2/InvPolicy.csv"],
     setup: INV,
     statement: `
 <p>The inventory management cost of a week is the sum of:</p>
@@ -605,7 +605,7 @@ def check(ns, code):
     part: "After class",
     title: "A · Ex 3 Compare with the actual sales",
     packages: PD,
-    data: ["iphone_quarter_sales.csv"],
+    data: ["EN/S04_Data_Structures_2/iphone_quarter_sales.csv"],
     setup: BASS_DF,
     statement: `
 <p>The file <code>iphone_quarter_sales.csv</code> has the actual iPhone sales (in millions) of the first 40 quarters, from Q2 2007. The code reads it into <code>actual_sales</code>, with the same index <code>Quarter</code> as <code>bass_df</code>.</p>
@@ -647,7 +647,7 @@ def check(ns, code):
     part: "After class",
     title: "A · Ex 4 Dates as the index",
     packages: PLOT,
-    data: ["iphone_quarter_sales.csv"],
+    data: ["EN/S04_Data_Structures_2/iphone_quarter_sales.csv"],
     setup: BASS_ACT,
     statement: `
 <p>The code makes a list of dates, the last day of each of the 40 quarters, starting with 30 June 2007.</p>
@@ -682,7 +682,7 @@ def check(ns, code):
     part: "After class",
     title: "B · Ex 1 Fix the column types",
     packages: PD,
-    data: ["day-case-waiting-times.csv"],
+    data: ["EN/S04_Data_Structures_2/day-case-waiting-times.csv"],
     statement: WT_TABLE + `
 <p>The code reads the file into <code>df_WT</code>. Look at the types it prints: <code>quarter_ending</code> is text, and some patient counts are text too, because <code>--</code> is written where there's no data.</p>
 <ol>
@@ -713,7 +713,7 @@ def check(ns, code):
     part: "After class",
     title: "B · Ex 2 Count and fill missing values",
     packages: PD,
-    data: ["day-case-waiting-times.csv"],
+    data: ["EN/S04_Data_Structures_2/day-case-waiting-times.csv"],
     setup: wt(2),
     statement: WT_TABLE + `
 <ol>
@@ -745,7 +745,7 @@ def check(ns, code):
     part: "After class",
     title: "B · Ex 3 Merge two columns",
     packages: PD,
-    data: ["day-case-waiting-times.csv"],
+    data: ["EN/S04_Data_Structures_2/day-case-waiting-times.csv"],
     setup: wt(3),
     statement: WT_TABLE + `
 <p>Some quarters recorded the 26 to 52 weeks band in <code>&gt;26-52_weeks</code> and others in <code>&gt;26-30_weeks</code>. Merge them:</p>
@@ -774,7 +774,7 @@ def check(ns, code):
     part: "After class",
     title: "B · Ex 4 Total patients and a histogram",
     packages: PLOT,
-    data: ["day-case-waiting-times.csv"],
+    data: ["EN/S04_Data_Structures_2/day-case-waiting-times.csv"],
     setup: wt(4),
     statement: WT_TABLE + `
 <p>Add a column <code>'total_patients'</code> with the number of patients of each row: the sum of the <b>last 6 columns</b> (the six waiting bands). Then draw a histogram of this column.</p>
@@ -800,7 +800,7 @@ def check(ns, code):
     part: "After class",
     title: "B · Ex 5 Skewness",
     packages: PD,
-    data: ["day-case-waiting-times.csv"],
+    data: ["EN/S04_Data_Structures_2/day-case-waiting-times.csv"],
     setup: wt(5),
     statement: WT_TABLE + `
 <p>Compute the skewness of <code>total_patients</code> and store it in <code>skew</code>:</p>
@@ -830,7 +830,7 @@ def check(ns, code):
     part: "After class",
     title: "B · Ex 6 Log transformation",
     packages: PLOT,
-    data: ["day-case-waiting-times.csv"],
+    data: ["EN/S04_Data_Structures_2/day-case-waiting-times.csv"],
     setup: wt(5),
     statement: WT_TABLE + `
 <p>A log transformation makes skewed data more balanced. Add a column <code>'log_total_patients'</code> with log(x + 1) of <code>total_patients</code> (the + 1 avoids log(0)), then draw its histogram.</p>
@@ -862,7 +862,7 @@ def check(ns, code):
     part: "After class",
     title: "B · Ex 7 Dummy variables",
     packages: PD,
-    data: ["day-case-waiting-times.csv"],
+    data: ["EN/S04_Data_Structures_2/day-case-waiting-times.csv"],
     setup: wt(6),
     statement: WT_TABLE + `
 <p>Before a category such as <code>program</code> can be used in a predictive model, it's turned into <b>dummy variables</b>: columns of 0 and 1, one per category. With k categories, k − 1 dummies are enough (the first category is the one where all dummies are 0).</p>
