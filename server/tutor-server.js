@@ -19,10 +19,10 @@ const SETTINGS = {
   ALLOWED_PAGES: ["https://y-adulyasak.github.io"],
   // Claude model. Cheapest: "claude-haiku-5-5". More careful: "claude-sonnet-5-5".
   MODEL: "claude-haiku-5-5",
-  DAILY_HINTS_PER_STUDENT: 30,
+  WEEKLY_HINTS_PER_STUDENT: 30,
   HINTS_PER_MINUTE_PER_STUDENT: 6,
   DAILY_HINTS_CLASS: 2000,
-  // Daily limits reset at midnight in this time zone.
+  // The class limit resets every midnight, and the student limit every Monday at midnight, in this time zone.
   TIMEZONE: "America/Toronto",
 };
 // -----------------------------------------------------------------------------
@@ -49,6 +49,13 @@ const LIMITS = { exercise: 2500, code: 3000, output: 1500, question: 300, hint: 
 const clip = (s, n) => String(s ?? "").slice(0, n);
 const normId = (s) => String(s ?? "").replace(/^\uFEFF/, "").replace(/^"|"$/g, "").replace(/\s+/g, "").toUpperCase().slice(0, 40);
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: SETTINGS.TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+// Weeks start on Monday. The key is "W" + that Monday's date, e.g. W2026-12-21.
+const thisWeek = () => {
+  const [y, m, d] = today().split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7));
+  return "W" + t.toISOString().slice(0, 10);
+};
 const thisMinute = () => new Date().toISOString().slice(0, 16);
 
 let tablesReady = false;
@@ -119,22 +126,22 @@ async function hint(request, env) {
   const bump = (key, day, by) => db
     .prepare("INSERT INTO usage (key, day, count) VALUES (?1, ?2, ?3) ON CONFLICT(key, day) DO UPDATE SET count = count + ?3 RETURNING count")
     .bind(key, day, by).first("count");
-  const day = today(), minute = thisMinute();
+  const day = today(), week = thisWeek(), minute = thisMinute();
 
   // Short bursts, then daily limits per student and for the whole class.
   if (Math.random() < 0.02) await db.prepare("DELETE FROM usage WHERE key LIKE 'm:%' AND day <> ?").bind(minute).run();
   if ((await bump("m:" + studentId, minute, 1)) > SETTINGS.HINTS_PER_MINUTE_PER_STUDENT)
     return json({ error: "slow_down", message: "Give it a minute: try running your code again before asking for another hint." }, 429);
-  const used = await bump("s:" + studentId, day, 1);
-  if (used > SETTINGS.DAILY_HINTS_PER_STUDENT) {
-    await bump("s:" + studentId, day, -1);
-    return json({ error: "daily_limit", message: `You have used your ${SETTINGS.DAILY_HINTS_PER_STUDENT} hints for today. They reset at midnight. Your instructor and classmates can help too!` }, 429);
+  const used = await bump("s:" + studentId, week, 1);
+  if (used > SETTINGS.WEEKLY_HINTS_PER_STUDENT) {
+    await bump("s:" + studentId, week, -1);
+    return json({ error: "weekly_limit", message: `You have used your ${SETTINGS.WEEKLY_HINTS_PER_STUDENT} hints for this week. They reset on Monday. Your instructor and classmates can help too!` }, 429);
   }
   if ((await bump("class", day, 1)) > SETTINGS.DAILY_HINTS_CLASS) {
-    await bump("class", day, -1); await bump("s:" + studentId, day, -1);
+    await bump("class", day, -1); await bump("s:" + studentId, week, -1);
     return json({ error: "class_limit", message: "The class has used all of today's tutor hints. They reset at midnight." }, 429);
   }
-  const refund = async () => { await bump("class", day, -1); await bump("s:" + studentId, day, -1); };
+  const refund = async () => { await bump("class", day, -1); await bump("s:" + studentId, week, -1); };
 
   const message = buildMessage({
     exercise: clip(`${body.exerciseTitle || ""} (${body.exerciseSession || ""}): ${body.exerciseText}`, LIMITS.exercise),
@@ -175,7 +182,7 @@ async function hint(request, env) {
     if (res.status === 429 || res.status === 529) return json({ error: "busy", message: "The tutor is busy. Try again in a minute." }, 429);
     return json({ error: "upstream", message: "The tutor is unavailable right now." }, 502);
   }
-  const remaining = Math.max(0, SETTINGS.DAILY_HINTS_PER_STUDENT - used);
+  const remaining = Math.max(0, SETTINGS.WEEKLY_HINTS_PER_STUDENT - used);
   if (data.stop_reason === "refusal")
     return json({ reply: "I can't help with that one. Try asking about your code or the error message.", remaining });
   const reply = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
@@ -214,13 +221,13 @@ async function admin(request, env, url) {
   }
 
   if (url.pathname === "/admin/usage") {
-    const day = today();
+    const week = thisWeek();
     const [count, cls, top] = await db.batch([
       db.prepare("SELECT COUNT(*) AS n FROM students"),
-      db.prepare("SELECT day, count FROM usage WHERE key = 'class' ORDER BY day DESC LIMIT 14"),
-      db.prepare("SELECT substr(key, 3) AS id, count FROM usage WHERE key LIKE 's:%' AND day = ? ORDER BY count DESC LIMIT 15").bind(day),
+      db.prepare("SELECT day, count FROM usage WHERE key = 'class' AND day NOT LIKE 'W%' ORDER BY day DESC LIMIT 14"),
+      db.prepare("SELECT substr(key, 3) AS id, count FROM usage WHERE key LIKE 's:%' AND day = ? ORDER BY count DESC LIMIT 15").bind(week),
     ]);
-    return json({ today: day, students: count.results[0].n, days: cls.results, topToday: top.results, settings: SETTINGS });
+    return json({ week: week.slice(1), students: count.results[0].n, days: cls.results, topToday: top.results, settings: SETTINGS });
   }
   return json({ error: "Not found" }, 404);
 }
@@ -292,9 +299,9 @@ $("load").addEventListener("click", async () => {
   try {
     const r = await call("/admin/usage", {});
     const p = document.createElement("p");
-    p.textContent = r.students + " students on the class list. Limits: " + r.settings.DAILY_HINTS_PER_STUDENT + " hints per student per day, " + r.settings.DAILY_HINTS_CLASS + " for the class. Model: " + r.settings.MODEL + ".";
+    p.textContent = r.students + " students on the class list. Limits: " + r.settings.WEEKLY_HINTS_PER_STUDENT + " hints per student per week (from Monday), " + r.settings.DAILY_HINTS_CLASS + " for the class. Model: " + r.settings.MODEL + ".";
     box.append(p, document.createTextNode("Hints per day (whole class):"), table(r.days, [["day", "Day"], ["count", "Hints"]]),
-      document.createTextNode("Most hints today (" + r.today + "):"), table(r.topToday, [["id", "Student ID"], ["count", "Hints"]]));
+      document.createTextNode("Most hints this week (week of " + r.week + "):"), table(r.topToday, [["id", "Student ID"], ["count", "Hints"]]));
   } catch (e) { const m = document.createElement("div"); show(m, e.message, false); box.append(m); }
 });
 }

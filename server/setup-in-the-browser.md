@@ -54,7 +54,7 @@ You create two free or low-cost accounts: **Claude Console** (for the AI, pay pe
    - Type your admin password. Then either choose your CSV/text file, or paste the IDs (one per line; you can copy a column straight from Excel).
    - Select **Save class list**. It says how many IDs were saved and lists any lines it skipped.
    - To add late registrations, save the full list again: saving replaces the old list.
-   - **Show usage** on the same page shows hints per day and who used most today.
+   - **Show usage** on the same page shows hints per day and who used most this week.
 
 ## Part 3. Put the practice page online with GitHub Pages (10 minutes)
 
@@ -79,10 +79,10 @@ Open the Worker, select **Edit code**, change the values in the **SETTINGS** blo
 |---|---|---|
 | `ALLOWED_PAGES` | `["https://y-adulyasak.github.io"]` | Pages allowed to use the tutor |
 | `MODEL` | `"claude-haiku-5-5"` | The Claude model. `"claude-sonnet-5-5"` gives more careful hints at about 20 times the cost |
-| `DAILY_HINTS_PER_STUDENT` | `30` | Hints per student per day |
+| `WEEKLY_HINTS_PER_STUDENT` | `30` | Hints per student per week (resets Monday at midnight) |
 | `HINTS_PER_MINUTE_PER_STUDENT` | `6` | Stops rapid-fire asking |
 | `DAILY_HINTS_CLASS` | `2000` | Hints for the whole class per day |
-| `TIMEZONE` | `"America/Toronto"` | When the daily limits reset (midnight in this time zone) |
+| `TIMEZONE` | `"America/Toronto"` | When the limits reset (midnight in this time zone; the student limit on Mondays) |
 
 The tutor's rules (what it may and may not say) are in `TUTOR_RULES`, just below the settings.
 
