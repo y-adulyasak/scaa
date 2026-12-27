@@ -30,10 +30,10 @@ nav button:hover:not([aria-current=true]){background:var(--panel)}
 .dot{width:12px;height:12px;border-radius:50%;border:2px solid currentColor;flex:none}
 .dot.done{background:var(--ok);border-color:var(--ok)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
-.statement p{margin:0 0 10px;max-width:72ch}.statement ol{margin:0 0 10px;padding-left:22px}
-.statement table{border-collapse:collapse;margin:6px 0 12px;font-size:15px}
-.statement th,.statement td{border:1px solid var(--line);padding:5px 12px;text-align:center}
-.statement th{background:var(--code)}
+.statement p,.learn p{margin:0 0 10px;max-width:72ch}.statement ol,.statement ul,.learn ol{margin:0 0 10px;padding-left:22px}
+.statement table,.learn table{border-collapse:collapse;margin:6px 0 12px;font-size:15px}
+.statement th,.statement td,.learn th,.learn td{border:1px solid var(--line);padding:5px 12px;text-align:center}
+.statement th,.learn th{background:var(--code)}
 .f{font-family:"Space Grotesk",sans-serif;font-size:18px}
 .tip{color:var(--soft)}
 .editor{display:flex;margin-top:16px;border:2px solid var(--ink);border-radius:12px;background:var(--code);overflow:hidden}
@@ -79,21 +79,32 @@ textarea{flex:1;border:0;outline:0;resize:vertical;min-height:260px;padding:12px
   #print .meta{color:#444;font-size:10pt}#print .res{font-weight:600}
   #print table{border-collapse:collapse}#print td,#print th{border:1pt solid #999;padding:2pt 8pt}
 }
+[hidden]{display:none!important}
+.crumb{margin:.3em 0 0}.crumb a{color:inherit}
+.learn{background:#f4f8fb;border-left:4px solid #5b8db8;padding:.4em 1em;margin:.6em 0 1em;border-radius:4px}
+.learn pre{background:#fff;border:1px solid #d6dee6;padding:.4em .7em;border-radius:4px;overflow-x:auto}
+.statement .story{color:#444;font-size:.95em}
+.sessions{max-width:760px;margin:1.5em auto;padding:0 1em}
+.sessions a.sess{display:block;padding:1em 1.2em;margin:.7em 0;border:1px solid #d6dee6;border-radius:8px;text-decoration:none;color:inherit;background:#fff}
+.sessions a.sess:hover{border-color:#5b8db8}.sessions a.sess b{display:block;font-size:1.1em;margin-bottom:.2em}
 @media(max-width:820px){.wrap{grid-template-columns:minmax(0,1fr)}nav{display:flex;gap:6px;overflow-x:auto}nav h3{display:none}nav button{width:auto;white-space:nowrap}}
 @media(prefers-reduced-motion:no-preference){.btn{transition:transform .1s}.btn:active{transform:translateY(1px)}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Python practice for supply chain analytics</h1>
+  <h1 id="pageTitle">Python practice for supply chain analytics</h1>
+  <p class="crumb" id="crumb" hidden><a href="./">All sessions</a></p>
   <p>Write your code, press <b>Run</b>, then <b>Check my answer</b>. Stuck? <b>Ask the tutor</b>: it explains what went wrong and gives you a hint, but never the solution.</p>
 </header>
 
-<div class="wrap">
+<section class="sessions" id="sessions" hidden></section>
+<div class="wrap" id="app">
   <nav id="nav" aria-label="Exercises"></nav>
   <main>
     <section class="card">
       <h2 id="title">Loading…</h2>
+      <div id="learn" class="learn" hidden></div>
       <div id="statement" class="statement"></div>
     </section>
 
@@ -140,7 +151,7 @@ textarea{flex:1;border:0;outline:0;resize:vertical;min-height:260px;padding:12px
 
 <script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
 <script type="module">
-import { EXERCISES } from "./exercises.js";
+import { SESSIONS } from "./sessions/index.js";
 import { TUTOR_RULES, buildTutorMessage, stripTags } from "./tutor-prompt.js";
 
 // ---- Settings -------------------------------------------------------------
@@ -157,6 +168,26 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // Saved progress (this browser only)
+// ---- Which session? ?s=1 loads sessions/s1.js; no ?s shows the list ----
+const params = new URLSearchParams(location.search);
+// Old links like  .../pythontutor/#s1-euclidean  go to their session
+if (!params.has("s")) {
+  const m = location.hash.match(/^#s(\d+)-/);
+  if (m && SESSIONS.some((x) => String(x.n) === m[1])) location.replace("?s=" + m[1] + location.hash);
+}
+const SESSION = SESSIONS.find((x) => String(x.n) === params.get("s"));
+if (!SESSION) {
+  $("app").hidden = true;
+  $("sessions").hidden = false;
+  $("sessions").innerHTML = "<h2>Choose a session</h2>" + SESSIONS.map((x) =>
+    `<a class="sess" href="?s=${x.n}"><b>${esc(x.title)}</b>${esc(x.about)}</a>`).join("");
+  await new Promise(() => {}); // stop here: the list needs nothing else
+}
+const { EXERCISES } = await import(`./sessions/s${SESSION.n}.js`);
+$("pageTitle").textContent = SESSION.title;
+$("crumb").hidden = false;
+document.title = SESSION.title + " · Python practice";
+
 const KEY = "sc-python-tutor:v1";
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch {}
@@ -170,9 +201,10 @@ if (EXERCISES.some((e) => e.id === startId)) current = EXERCISES.find((e) => e.i
 
 // ---- Navigation -----------------------------------------------------------
 function renderNav() {
-  const groups = [...new Set(EXERCISES.map((e) => e.session))];
+  const group = (e) => e.part || e.session;
+  const groups = [...new Set(EXERCISES.map(group))];
   $("nav").innerHTML = groups.map((g) =>
-    `<h3>${esc(g)}</h3>` + EXERCISES.filter((e) => e.session === g).map((e) =>
+    `<h3>${esc(g)}</h3>` + EXERCISES.filter((e) => group(e) === g).map((e) =>
       `<button data-id="${e.id}" aria-current="${e.id === current.id}"><span class="dot ${saved.solved[e.id] ? "done" : ""}"></span>${esc(e.title)}</button>`
     ).join("")
   ).join("");
@@ -189,6 +221,8 @@ addEventListener("hashchange", () => {
 function open(ex) {
   current = ex;
   $("title").textContent = ex.title;
+  $("learn").innerHTML = ex.learn || ""; // our own content
+  $("learn").hidden = !ex.learn;
   $("statement").innerHTML = ex.statement; // our own content
   $("code").value = saved.code[ex.id] ?? ex.starter;
   updateGutter();
@@ -236,7 +270,10 @@ import sys, io, json, math, traceback
 class _TooLong(Exception):
     pass
 
-def run_student(code, check_src, limit=2_000_000):
+class _Blank(Exception):
+    pass
+
+def run_student(code, check_src, setup_src="", limit=2_000_000):
     buf = io.StringIO()
     old = sys.stdout, sys.stderr
     sys.stdout = sys.stderr = buf
@@ -251,12 +288,18 @@ def run_student(code, check_src, limit=2_000_000):
     ns = {"__name__": "__main__"}
     err = None
     try:
+        if setup_src:
+            exec(setup_src, ns)  # values from earlier exercises
+        if "___" in code:
+            raise _Blank()
         compiled = compile(code, "your_code", "exec")
         sys.settrace(tracer)
         try:
             exec(compiled, ns)
         finally:
             sys.settrace(None)
+    except _Blank:
+        err = "Replace each ___ with your own code first, then run again."
     except _TooLong:
         err = "Your code ran for too long. Is there a loop that never ends?"
     except SyntaxError as e:
@@ -274,7 +317,7 @@ def run_student(code, check_src, limit=2_000_000):
         if err:
             check = {"ok": False, "msg": "Fix the error first, then check again."}
         else:
-            cns = {"math": math}
+            cns = {"math": math, "OUTPUT": buf.getvalue()}
             try:
                 exec(check_src, cns)
                 ok, msg = cns["check"](ns, code)
@@ -299,7 +342,8 @@ let py = null;
 function runPython(withCheck) {
   py.globals.set("_code", ta.value);
   py.globals.set("_check", withCheck ? current.check : ""); // "" = just run, no check
-  const r = JSON.parse(py.runPython("run_student(_code, _check)"));
+  py.globals.set("_setup", current.setup || "");
+  const r = JSON.parse(py.runPython("run_student(_code, _check, _setup)"));
   last[current.id] = { code: ta.value, output: r.output, error: r.error, checkMessage: r.check ? (r.check.ok ? "PASSED: " : "FAILED: ") + r.check.msg : "" };
   return r;
 }
@@ -410,7 +454,7 @@ $("askBtn").addEventListener("click", async () => {
   const question = $("question").value.trim();
   const tutorHints = hintList().filter((h) => h.role === "tutor").map((h) => h.text);
   const payload = {
-    exerciseId: current.id, exerciseTitle: current.title, exerciseSession: current.session, exerciseText: stripTags(current.statement),
+    exerciseId: current.id, exerciseTitle: current.title, exerciseSession: current.session, exerciseText: stripTags(current.statement) + (current.learn ? "\n\nBackground shown to the student: " + stripTags(current.learn) : "") + (current.setup ? "\n\nAlready defined before the student's code runs (correct values from earlier exercises): " + current.setup : ""),
     code: r.code, output: r.output, error: r.error, checkMessage: r.checkMessage,
     question, hintLevel: level(), previousHints: tutorHints.slice(-3), studentId: saved.studentId,
   };
@@ -481,14 +525,15 @@ $("pdf").addEventListener("click", () => {
   const parts = EXERCISES.map((ex) => {
     const code = saved.code[ex.id];
     if (code === undefined || code === ex.starter) {
-      return `<section class="ex"><h2>${esc(ex.session)}: ${esc(ex.title)}</h2><p class="meta">Not attempted yet.</p></section>`;
+      return `<section class="ex"><h2>${esc(ex.part || ex.session)}: ${esc(ex.title)}</h2><p class="meta">Not attempted yet.</p></section>`;
     }
     current = ex;
     py.globals.set("_code", code);
     py.globals.set("_check", ex.check);
-    const r = JSON.parse(py.runPython("run_student(_code, _check)"));
+    py.globals.set("_setup", ex.setup || "");
+    const r = JSON.parse(py.runPython("run_student(_code, _check, _setup)"));
     const out = (r.output || "") + (r.error ? (r.output ? "\n" : "") + r.error : "") || "(printed nothing)";
-    return `<section class="ex"><h2>${esc(ex.session)}: ${esc(ex.title)}</h2>
+    return `<section class="ex"><h2>${esc(ex.part || ex.session)}: ${esc(ex.title)}</h2>
       <div class="statement">${ex.statement}</div>
       <p><b>My code</b></p><pre>${esc(code)}</pre>
       <p><b>Output</b></p><pre>${esc(out)}</pre>
@@ -497,7 +542,7 @@ $("pdf").addEventListener("click", () => {
   current = keep;
   const d = new Date();
   const date = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-  $("print").innerHTML = `<h1>Python practice: my work</h1>
+  $("print").innerHTML = `<h1>${esc(SESSION.title)}: my work</h1>
     <p class="meta">${saved.studentId ? "Student ID " + esc(saved.studentId) + " · " : ""}Saved ${date}</p>` + parts.join("");
   try { window.print(); }
   catch { $("pystatus").textContent = "Printing is not available here. Open the page in a normal browser tab."; }
