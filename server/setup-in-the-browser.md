@@ -55,6 +55,7 @@ You create two free or low-cost accounts: **Claude Console** (for the AI, pay pe
    - Select **Save class list**. It says how many IDs were saved and lists any lines it skipped.
    - To add late registrations, save the full list again: saving replaces the old list.
    - **Show usage** on the same page shows hints per day and who used most this week.
+   - **Reset a student's hints** on the same page gives one ID its full weekly hints again. It starts filled in with `TEST001`, your test ID; type another ID to reset a student. It uses the same admin password.
 
 ## Part 3. Put the practice page online with GitHub Pages (10 minutes)
 

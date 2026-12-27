@@ -225,6 +225,16 @@ async function admin(request, env, url) {
     return json({ loaded: all.length, skipped: skipped.slice(0, 20), skippedCount: skipped.length });
   }
 
+  if (url.pathname === "/admin/reset") {
+    // Give one student their full weekly hints again (for example the test ID TEST001).
+    const id = normId(body.id);
+    if (!/^[A-Z0-9._-]{1,40}$/.test(id)) return json({ error: "Type a student ID." }, 400);
+    const week = thisWeek();
+    const before = await db.prepare("SELECT count FROM usage WHERE key = ?1 AND day = ?2").bind("s:" + id, week).first("count");
+    await db.prepare("DELETE FROM usage WHERE key = ?1 AND day = ?2").bind("s:" + id, week).run();
+    return json({ id, used: before || 0, limit: SETTINGS.WEEKLY_HINTS_PER_STUDENT });
+  }
+
   if (url.pathname === "/admin/usage") {
     const week = thisWeek();
     const [count, cls, top] = await db.batch([
@@ -273,6 +283,13 @@ small{color:#4a6873}
 <button id="save">Save class list</button><div id="saveMsg" class="msg"></div>
 </div>
 
+<h2>Reset a student's hints</h2>
+<div class="card">
+<p>Gives this student their full weekly hints again. Handy for your test ID. Uses the admin password above.</p>
+<input id="rid" value="TEST001" aria-label="Student ID to reset" autocomplete="off">
+<button id="reset" style="margin-top:10px">Reset hints for this ID</button><div id="resetMsg" class="msg"></div>
+</div>
+
 <h2>Usage</h2>
 <div class="card"><button id="load" class="alt">Show usage</button><div id="usage"></div></div>
 </main>
@@ -292,6 +309,12 @@ $("save").addEventListener("click", async () => {
     const r = await call("/admin/ids", { list: $("list").value });
     show($("saveMsg"), "Saved " + r.loaded + " student IDs." + (r.skippedCount ? " Skipped " + r.skippedCount + " line(s) that don't look like IDs: " + r.skipped.join(" | ") : ""), true);
   } catch (e) { show($("saveMsg"), e.message, false); }
+});
+$("reset").addEventListener("click", async () => {
+  try {
+    const r = await call("/admin/reset", { id: $("rid").value });
+    show($("resetMsg"), r.id + " can use " + r.limit + " hints again this week (they had used " + r.used + "). Their practice page shows the new count after their next hint.", true);
+  } catch (e) { show($("resetMsg"), e.message, false); }
 });
 function table(rows, cols) {
   const t = document.createElement("table");
