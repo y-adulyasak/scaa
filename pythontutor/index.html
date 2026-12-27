@@ -196,8 +196,10 @@ const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); 
 
 let current = EXERCISES[0];
 let last = {}; // last run result per exercise: { code, output, error, checkMessage }
-const startId = location.hash.slice(1);
-if (EXERCISES.some((e) => e.id === startId)) current = EXERCISES.find((e) => e.id === startId);
+// an exercise by id, or by an old id listed in its aliases
+const findEx = (id) => EXERCISES.find((e) => e.id === id) || EXERCISES.find((e) => (e.aliases || []).includes(id));
+const startEx = findEx(location.hash.slice(1));
+if (startEx) current = startEx;
 
 // ---- Navigation -----------------------------------------------------------
 function renderNav() {
@@ -214,8 +216,8 @@ $("nav").addEventListener("click", (ev) => {
   if (b) { location.hash = b.dataset.id; }
 });
 addEventListener("hashchange", () => {
-  const e = EXERCISES.find((x) => x.id === location.hash.slice(1));
-  if (e) open(e);
+  const e = findEx(location.hash.slice(1));
+  if (e && e !== current) open(e);
 });
 
 function open(ex) {
@@ -454,7 +456,7 @@ $("askBtn").addEventListener("click", async () => {
   const question = $("question").value.trim();
   const tutorHints = hintList().filter((h) => h.role === "tutor").map((h) => h.text);
   const payload = {
-    exerciseId: current.id, exerciseTitle: current.title, exerciseSession: current.session, exerciseText: stripTags(current.statement) + (current.learn ? "\n\nBackground shown to the student: " + stripTags(current.learn) : "") + (current.setup ? "\n\nAlready defined before the student's code runs (correct values from earlier exercises): " + current.setup : ""),
+    exerciseId: current.id, exerciseTitle: current.title, exerciseSession: current.session, exerciseText: stripTags(current.statement) + (current.learn ? "\n\nBackground shown to the student: " + stripTags(current.learn) : ""),
     code: r.code, output: r.output, error: r.error, checkMessage: r.checkMessage,
     question, hintLevel: level(), previousHints: tutorHints.slice(-3), studentId: saved.studentId,
   };
