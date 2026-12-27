@@ -271,7 +271,7 @@ print(ship_rates.keys())    # the keys: 'AB', 'ON', 'QC', 'MB'</pre>
 <li><code>rate_qc</code>: the rate for Quebec (QC);</li>
 <li><code>rate_pe</code>: the rate for PE, which should be the text <b>'not available'</b>, without an error.</li>
 </ul>
-<p>Then add New Brunswick (<b>NB</b>) to <code>ship_rates</code> with a rate of <b>20</b>.</p>`,
+<p>The retailer has just started shipping to New Brunswick. Add <b>NB</b> to <code>ship_rates</code> with a rate of <b>20</b>.</p>`,
     starter: "ship_rates = {'AB': 10, 'BC': 15, 'MB': 12.5, 'NL': 30.5, 'NS': 25,\n              'ON': 8, 'QC': 8, 'SK': 16, 'YT': 18.5}\n\nrate_qc = ___\nrate_pe = ___\n\n# add NB with a rate of 20\n___\n\nprint('QC:', rate_qc, '| PE:', rate_pe, '| NB:', ship_rates.get('NB'))\n",
     check: H + `
 def check(ns, code):

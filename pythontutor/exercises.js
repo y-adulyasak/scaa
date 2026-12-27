@@ -4,5 +4,6 @@
 import { EXERCISES as S1 } from "./sessions/s1.js";
 import { EXERCISES as S2 } from "./sessions/s2.js";
 import { EXERCISES as S3 } from "./sessions/s3.js";
+import { EXERCISES as S4 } from "./sessions/s4.js";
 
-export const EXERCISES = [...S1, ...S2, ...S3];
+export const EXERCISES = [...S1, ...S2, ...S3, ...S4];

@@ -47,6 +47,7 @@ textarea{flex:1;border:0;outline:0;resize:vertical;min-height:260px;padding:12px
 .btn:disabled{opacity:.45;cursor:wait}
 .btn:focus-visible,nav button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .hint{color:var(--soft);font-size:14px;align-self:center}
+.figs img{display:block;max-width:100%;margin-top:10px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .out{margin:0;padding:12px 14px;border-radius:10px;background:var(--code);border:1px solid var(--line);white-space:pre-wrap;font-size:14px;min-height:48px;overflow-x:auto}
 .err{color:var(--bad)}
 .verdict{margin-top:10px;padding:10px 14px;border-radius:10px;font-weight:600;border-left:6px solid}
@@ -122,6 +123,7 @@ textarea{flex:1;border:0;outline:0;resize:vertical;min-height:260px;padding:12px
     </div>
 
     <pre class="out" id="out" aria-live="polite">Your output appears here.</pre>
+    <div class="figs" id="figs"></div>
     <div id="verdict"></div>
 
     <section class="tutor card" id="tutorBox">
@@ -230,6 +232,7 @@ function open(ex) {
   updateGutter();
   $("out").textContent = "Your output appears here.";
   $("out").classList.remove("err");
+  $("figs").innerHTML = "";
   $("verdict").innerHTML = "";
   $("question").value = "";
   $("tstatus").textContent = "";
@@ -267,7 +270,8 @@ $("reset").addEventListener("click", () => {
 
 // ---- Python (runs in the student's browser) -------------------------------
 const HARNESS = `
-import sys, io, json, math, traceback
+import sys, io, os, json, math, base64, traceback, warnings
+os.environ["MPLBACKEND"] = "Agg"  # charts are drawn as pictures
 
 class _TooLong(Exception):
     pass
@@ -289,6 +293,10 @@ def run_student(code, check_src, setup_src="", limit=2_000_000):
         return tracer
     ns = {"__name__": "__main__"}
     err = None
+    plt = sys.modules.get("matplotlib.pyplot")
+    if plt:
+        plt.close("all")
+    warnings.simplefilter("ignore", DeprecationWarning)
     try:
         if setup_src:
             exec(setup_src, ns)  # values from earlier exercises
@@ -326,7 +334,15 @@ def run_student(code, check_src, setup_src="", limit=2_000_000):
             except Exception as e:
                 ok, msg = False, f"Checking your answer caused an error: {type(e).__name__}: {e}"
             check = {"ok": bool(ok), "msg": msg}
-    return json.dumps({"output": buf.getvalue()[:5000], "error": err, "check": check})
+    images = []
+    plt = sys.modules.get("matplotlib.pyplot")
+    if plt:
+        for n in plt.get_fignums()[:6]:
+            b = io.BytesIO()
+            plt.figure(n).savefig(b, format="png", dpi=80, bbox_inches="tight")
+            images.append(base64.b64encode(b.getvalue()).decode())
+        plt.close("all")
+    return json.dumps({"output": buf.getvalue()[:8000], "error": err, "check": check, "images": images})
 `;
 
 let py = null;
@@ -341,6 +357,29 @@ let py = null;
   }
 })();
 
+// Some sessions need extra Python packages (pandas, charts) or data files.
+// ex.packages: ["pandas", "matplotlib"], ex.data: ["InvPolicy.csv"] (served from data/)
+const loadedPkgs = new Set(), loadedData = new Set();
+async function prepare(ex) {
+  const pkgs = (ex.packages || []).filter((p) => !loadedPkgs.has(p));
+  const files = (ex.data || []).filter((f) => !loadedData.has(f));
+  if (!pkgs.length && !files.length) return;
+  const status = $("pystatus"), before = status.textContent;
+  status.textContent = pkgs.length ? "Loading " + pkgs.join(", ") + " (only the first time, it can take 20 seconds)…" : "Loading the data…";
+  if (pkgs.length) {
+    await py.loadPackage(pkgs);
+    pkgs.forEach((p) => loadedPkgs.add(p));
+    if (pkgs.includes("pandas")) py.runPython("import pandas as _pd; _pd.set_option('display.width', 110); _pd.set_option('display.max_columns', 30)");
+  }
+  for (const f of files) {
+    const res = await fetch("data/" + f);
+    if (!res.ok) throw new Error("could not load data/" + f);
+    py.FS.writeFile(f, new Uint8Array(await res.arrayBuffer()));
+    loadedData.add(f);
+  }
+  status.textContent = before;
+}
+
 function runPython(withCheck) {
   py.globals.set("_code", ta.value);
   py.globals.set("_check", withCheck ? current.check : ""); // "" = just run, no check
@@ -350,9 +389,15 @@ function runPython(withCheck) {
   return r;
 }
 
-function runAndCheck(withCheck) {
-  if (!py) return;
+let busy = false;
+async function runAndCheck(withCheck) {
+  if (!py || busy) return;
+  busy = true;
+  try { await prepare(current); }
+  catch (e) { busy = false; $("out").classList.add("err"); $("out").textContent = "The data or packages for this exercise could not load. Check your internet connection and try again."; return; }
+  busy = false;
   const r = runPython(withCheck);
+  showFigs(r.images);
   const out = $("out");
   out.classList.toggle("err", !!r.error);
   out.textContent = (r.output || "") + (r.error ? (r.output ? "\n" : "") + r.error : "") || "(Your code ran but printed nothing.)";
@@ -364,6 +409,9 @@ function runAndCheck(withCheck) {
     $("verdict").append(d);
     if (r.check.ok && !saved.solved[current.id]) { saved.solved[current.id] = true; persist(); renderNav(); }
   }
+}
+function showFigs(images) {
+  $("figs").innerHTML = (images || []).map((b) => `<img alt="Your chart" src="data:image/png;base64,${b}">`).join("");
 }
 $("run").addEventListener("click", () => runAndCheck(false));
 $("check").addEventListener("click", () => runAndCheck(true));
@@ -521,15 +569,17 @@ $("resetTutor").addEventListener("click", () => {
 });
 
 // ---- Save my work as PDF (the browser's print window, "Save as PDF") ------
-$("pdf").addEventListener("click", () => {
+$("pdf").addEventListener("click", async () => {
   if (!py) return;
   const keep = current;
-  const parts = EXERCISES.map((ex) => {
+  const parts = [];
+  for (const ex of EXERCISES) parts.push(await (async () => {
     const code = saved.code[ex.id];
     if (code === undefined || code === ex.starter) {
       return `<section class="ex"><h2>${esc(ex.part || ex.session)}: ${esc(ex.title)}</h2><p class="meta">Not attempted yet.</p></section>`;
     }
     current = ex;
+    try { await prepare(ex); } catch { return `<section class="ex"><h2>${esc(ex.part || ex.session)}: ${esc(ex.title)}</h2><p class="meta">Could not load this exercise's data.</p><pre>${esc(code)}</pre></section>`; }
     py.globals.set("_code", code);
     py.globals.set("_check", ex.check);
     py.globals.set("_setup", ex.setup || "");
@@ -538,9 +588,9 @@ $("pdf").addEventListener("click", () => {
     return `<section class="ex"><h2>${esc(ex.part || ex.session)}: ${esc(ex.title)}</h2>
       <div class="statement">${ex.statement}</div>
       <p><b>My code</b></p><pre>${esc(code)}</pre>
-      <p><b>Output</b></p><pre>${esc(out)}</pre>
+      <p><b>Output</b></p><pre>${esc(out)}</pre>${(r.images || []).map((b) => `<img alt="Chart" style="max-width:100%" src="data:image/png;base64,${b}">`).join("")}
       <p class="res">Automatic check: ${r.check.ok ? "correct" : "not yet"}. ${esc(r.check.msg)}</p></section>`;
-  });
+  })());
   current = keep;
   const d = new Date();
   const date = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
