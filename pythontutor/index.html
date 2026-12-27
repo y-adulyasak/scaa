@@ -243,7 +243,7 @@ def run_student(code, check_src, limit=2_000_000):
     finally:
         sys.stdout, sys.stderr = old
     check = None
-    if check_src is not None:
+    if isinstance(check_src, str) and check_src:
         if err:
             check = {"ok": False, "msg": "Fix the error first, then check again."}
         else:
@@ -271,7 +271,7 @@ let py = null;
 
 function runPython(withCheck) {
   py.globals.set("_code", ta.value);
-  py.globals.set("_check", withCheck ? current.check : null);
+  py.globals.set("_check", withCheck ? current.check : ""); // "" = just run, no check
   const r = JSON.parse(py.runPython("run_student(_code, _check)"));
   last[current.id] = { code: ta.value, output: r.output, error: r.error, checkMessage: r.check ? (r.check.ok ? "PASSED: " : "FAILED: ") + r.check.msg : "" };
   return r;
