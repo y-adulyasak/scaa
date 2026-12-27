@@ -3,4 +3,5 @@
 export const SESSIONS = [
   { n: 1, title: "Session 1: Introduction and Python basics", about: "print, variables, arithmetic, EOQ and total cost" },
   { n: 2, title: "Session 2: Python basics (functions, conditions, loops)", about: "if/else, for and while loops, then turning your code into functions" },
+  { n: 3, title: "Session 3: Data structures I (strings, lists, tuples, dictionaries)", about: "text, lists and dictionaries, then the weighted moving average and an aggregate plan" },
 ];

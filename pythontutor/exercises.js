@@ -3,5 +3,6 @@
 // exists for the older command-line server in worker/, which imports it.
 import { EXERCISES as S1 } from "./sessions/s1.js";
 import { EXERCISES as S2 } from "./sessions/s2.js";
+import { EXERCISES as S3 } from "./sessions/s3.js";
 
-export const EXERCISES = [...S1, ...S2];
+export const EXERCISES = [...S1, ...S2, ...S3];
