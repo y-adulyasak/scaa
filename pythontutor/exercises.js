@@ -19,19 +19,19 @@ export const EXERCISES = [
     session: "Session 1",
     title: "Total demand",
     statement: `
-<p>The table below shows the orders placed by customers for next week. Create a variable for each order named <code>demand_ClientID</code> (for example <code>demand_X15</code>), then compute the total demand and store it in a variable named <code>total_demand</code>.</p>
+<p>The table below shows the orders placed by customers for next week. Create a variable for each order named <code>demand_</code> followed by the client's letter (for example <code>demand_A</code>), then compute the total demand and store it in a variable named <code>total_demand</code>.</p>
 <table>
 <thead><tr><th>ClientID</th><th>Date</th><th>Demand (units)</th></tr></thead>
 <tbody>
-<tr><td>X15</td><td>06-12-2020</td><td>560</td></tr>
-<tr><td>AO5</td><td>06-12-2020</td><td>1152</td></tr>
-<tr><td>ZI5</td><td>08-12-2020</td><td>32</td></tr>
-<tr><td>T65</td><td>10-12-2020</td><td>194</td></tr>
+<tr><td>A</td><td>06-12-2020</td><td>560</td></tr>
+<tr><td>B</td><td>06-12-2020</td><td>1152</td></tr>
+<tr><td>C</td><td>08-12-2020</td><td>32</td></tr>
+<tr><td>D</td><td>10-12-2020</td><td>194</td></tr>
 </tbody></table>`,
     starter: START + "print('The total demand is: ', total_demand)\n",
     check: `
 def check(ns, code):
-    expected = {"demand_X15": 560, "demand_AO5": 1152, "demand_ZI5": 32, "demand_T65": 194}
+    expected = {"demand_A": 560, "demand_B": 1152, "demand_C": 32, "demand_D": 194}
     missing = [n for n in expected if n not in ns]
     if missing:
         return False, "I can't find these variables: " + ", ".join(missing) + ". Names must match exactly, including capital letters."
