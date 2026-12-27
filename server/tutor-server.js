@@ -235,6 +235,13 @@ async function admin(request, env, url) {
     return json({ id, used: before || 0, limit: SETTINGS.WEEKLY_HINTS_PER_STUDENT });
   }
 
+  if (url.pathname === "/admin/students") {
+    // Every ID on the class list with its hints used this week (0 if none).
+    const week = thisWeek();
+    const rows = await db.prepare("SELECT s.id AS id, COALESCE(u.count, 0) AS used FROM students s LEFT JOIN usage u ON u.key = 's:' || s.id AND u.day = ?1 ORDER BY s.id").bind(week).all();
+    return json({ week: week.slice(1), limit: SETTINGS.WEEKLY_HINTS_PER_STUDENT, students: rows.results });
+  }
+
   if (url.pathname === "/admin/usage") {
     const week = thisWeek();
     const [count, cls, top] = await db.batch([
@@ -268,6 +275,7 @@ input,textarea{font:16px system-ui,sans-serif;width:100%;box-sizing:border-box;p
 textarea{min-height:180px;font-family:ui-monospace,monospace}
 button{font:600 16px system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid #06222e;background:#06222e;color:#fff;margin-top:10px;cursor:pointer}
 button.alt{background:#fff;color:#06222e}
+button.small{min-height:32px;padding:0 12px;font-size:14px;margin:2px 0}
 .msg{margin-top:10px;font-weight:600}.err{color:#b3261e}.ok{color:#0b7a4b}
 table{border-collapse:collapse;margin-top:8px}td,th{border:1px solid #b9dbe6;padding:4px 12px;text-align:left}
 small{color:#4a6873}
@@ -289,6 +297,9 @@ small{color:#4a6873}
 <input id="rid" value="TEST001" aria-label="Student ID to reset" autocomplete="off">
 <button id="reset" style="margin-top:10px">Reset hints for this ID</button><div id="resetMsg" class="msg"></div>
 </div>
+
+<h2>Class list and hints this week</h2>
+<div class="card"><button id="roster" class="alt">Show class list</button><div id="rosterBox"></div></div>
 
 <h2>Usage</h2>
 <div class="card"><button id="load" class="alt">Show usage</button><div id="usage"></div></div>
@@ -315,6 +326,31 @@ $("reset").addEventListener("click", async () => {
     const r = await call("/admin/reset", { id: $("rid").value });
     show($("resetMsg"), r.id + " can use " + r.limit + " hints again this week (they had used " + r.used + "). Their practice page shows the new count after their next hint.", true);
   } catch (e) { show($("resetMsg"), e.message, false); }
+});
+$("roster").addEventListener("click", async () => {
+  const box = $("rosterBox"); box.textContent = "";
+  try {
+    const r = await call("/admin/students", {});
+    const p = document.createElement("p");
+    p.textContent = r.students.length + " IDs on the class list. Week of " + r.week + ", " + r.limit + " hints per student. Reset gives that student all their hints again.";
+    const t = document.createElement("table");
+    const h = t.insertRow(); ["Student ID", "Used", "Left", ""].forEach((x) => { const th = document.createElement("th"); th.textContent = x; h.append(th); });
+    r.students.forEach((st) => {
+      const tr = t.insertRow();
+      tr.insertCell().textContent = st.id;
+      const used = tr.insertCell(), left = tr.insertCell();
+      const fill = (u) => { used.textContent = u; left.textContent = Math.max(0, r.limit - u); };
+      fill(st.used);
+      const b = document.createElement("button"); b.textContent = "Reset"; b.className = "alt small"; b.disabled = !st.used;
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        try { await call("/admin/reset", { id: st.id }); fill(0); b.textContent = "Done"; }
+        catch (e) { b.disabled = false; b.textContent = "Reset (failed: " + e.message + ")"; }
+      });
+      tr.insertCell().append(b);
+    });
+    box.append(p, t);
+  } catch (e) { const m = document.createElement("div"); show(m, e.message, false); box.append(m); }
 });
 function table(rows, cols) {
   const t = document.createElement("table");
