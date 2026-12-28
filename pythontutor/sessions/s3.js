@@ -42,6 +42,17 @@ level_plan = productionProjection(agg_forecast, [average_demand] * 12)
 chase_plan = productionProjection(agg_forecast, agg_forecast)
 `;
 
+const INVOICE = `
+prices = {'desk': 200, 'chair': 90}
+ship_rates = {'AB': 10, 'BC': 15, 'NS': 25, 'ON': 8, 'QC': 8, 'SK': 16}
+
+def order_total(product, qty, province):
+    total = prices[product] * qty
+    total = total + ship_rates.get(province, 0)
+    if total >= 1000:
+        total = total * 0.9
+    return total
+`;
 const DESK_STORY = `<p class="story">A company makes three types of desks. A corner workstation (desk C) needs more work than a simple desk (desk A), so production is planned in <b>equivalent units</b> (EU): one desk A is 1 EU, one desk B is 1.5 EU and one desk C is 3 EU. The dictionary <code>forecast_dem</code> holds, for each desk, its EU and its forecast demand (in desks) for the next 12 periods.</p>`;
 
 export const EXERCISES = [
@@ -456,6 +467,60 @@ def check(ns, code):
                 return False, f"forecast_wma['{k}']['November'] is the December forecast. November is index 10, so use t = 10."
             return False, f"forecast_wma['{k}']['{m}'] is {v!r}, but {exp[k][m]} was expected. Check t (10 for November, 11 for December) and k."
     return True, "Correct! With k = 3: 131,684 and 124,062. With k = 4: 134,219 and 126,418. Both overestimate the falling sales."
+`,
+  },
+  {
+    id: "s3-d-invoice",
+    session: "Session 3",
+    part: "During class",
+    title: "Ex 4. Would you send this invoice?",
+    setup: INVOICE,
+    learn: `
+<p><b>Code that runs is not always right.</b> An AI assistant wrote <code>order_total(product, qty, province)</code>, which calculates the total of a customer order. It runs without any error. To find out whether it follows the business rules, you work out a few orders <b>by hand</b> and compare.</p>
+<p>The rules given to the AI:</p>
+<ol>
+<li><b>Products:</b> price × quantity.</li>
+<li><b>Discount:</b> 10% off the products if they cost $1,000 or more.</li>
+<li><b>Shipping:</b> add the province's rate at full price (no 10% off).</li>
+<li><b>Provinces:</b> we only ship to the provinces in <code>ship_rates</code>. For any other province, there is no order: the answer is <code>None</code>.</li>
+</ol>
+<p>Ready for you: <code>prices = {'desk': 200, 'chair': 90}</code>, <code>ship_rates = {'AB': 10, 'BC': 15, 'NS': 25, 'ON': 8, 'QC': 8, 'SK': 16}</code> and the AI's <code>order_total</code>.</p>`,
+    statement: `
+<p><code>cases</code> is a list of three orders. Each order is a tuple: product, quantity, province and the expected answer, worked out by hand with the four rules.</p>
+<table>
+<tr><th>Order</th><th>Why test it?</th><th>Expected (by hand)</th></tr>
+<tr><td>1 desk to QC</td><td>a normal order</td><td>200 + 8 = 208 (done)</td></tr>
+<tr><td>11 chairs to NS</td><td>products just below $1,000</td><td>?</td></tr>
+<tr><td>1 desk to PE</td><td>a province we don't ship to</td><td>?</td></tr>
+</table>
+<p><b>Your task</b> (about 10 minutes):</p>
+<ol>
+<li>On paper, work out the expected answers of orders 2 and 3, and replace the two <code>___</code> in <code>cases</code>.</li>
+<li>Press <b>Run</b>. The loop is written: it runs the AI's code on each order and prints True when it matches your answer.</li>
+<li>For the NS order, set <code>loss_ns</code> to how much money the company loses: your expected answer minus the AI's result.</li>
+</ol>`,
+    starter: "# 1. your answers, worked out by hand (order 1 is done)\n# product, qty, province, expected\ncases = [('desk', 1, 'QC', 208),\n         ('chair', 11, 'NS', ___),\n         ('desk', 1, 'PE', ___)]\n\n# 2. the AI's code on the same orders (already written)\nfor product, qty, province, expected in cases:\n    result = order_total(product, qty, province)\n    print(province, result, result == expected)\n\n# 3. the money lost on the NS order: expected minus the AI's result\nloss_ns = ___\n",
+    check: H + `
+def check(ns, code):
+    e = _has(ns, "cases")
+    if e:
+        return False, e
+    c = ns["cases"]
+    if not isinstance(c, list) or len(c) != 3 or not all(isinstance(x, tuple) and len(x) == 4 for x in c):
+        return False, "cases should still be a list of 3 tuples: (product, qty, province, expected)."
+    ns_exp, pe_exp = c[1][3], c[2][3]
+    if ns_exp != 1015:
+        if ns_exp == 913.5 or ns_exp == 916.5:
+            return False, "Order 2 gives the AI's answer, not the rules' answer. 11 chairs cost 11 × 90 = 990: is that $1,000 or more? Then add the NS shipping rate."
+        return False, "Order 2 isn't right yet. Start with the products only: 11 × 90. Is that $1,000 or more? Then add the shipping rate of NS at full price."
+    if pe_exp is not None:
+        return False, "Order 3 isn't right yet. Is PE in ship_rates? If not, rule 4 says there is no order: type None, without quotes."
+    e = _has(ns, "loss_ns")
+    if e:
+        return False, e
+    if not _close(ns["loss_ns"], 101.5):
+        return False, "Look at the NS line in the output: the AI's result is 913.5. loss_ns is your expected answer minus that result."
+    return True, "Correct! The normal order is right, but the other two are wrong. NS: the AI adds the shipping before checking the $1,000, so 990 + 25 = 1,015 gets 10% off, and the company loses $101.50 on one order. PE: ship_rates.get(province, 0) gives 0 for a province that isn't there, so the AI charges $200 to ship where you don't ship. If you had tested only the first order, you would have trusted this code. The fix: check the province first, apply the discount to the products only, then add the shipping."
 `,
   },
   // ------------------------------------------------------------------ After
