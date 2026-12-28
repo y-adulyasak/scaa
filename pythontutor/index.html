@@ -570,7 +570,7 @@ function showWho() {
   const w = $("who");
   if (!TUTOR_URL || !saved.studentId) { w.textContent = ""; return; }
   const left = typeof saved.remaining === "number" ? ` · ${saved.remaining} hints left this week` : "";
-  w.innerHTML = `Student ID ${esc(saved.studentId)}${left} · <a href="#" id="chg">change</a>`;
+  w.innerHTML = `Student ID ${esc(saved.studentId)}${left} · <a href="#" id="chg">change user</a>`;
   $("chg").addEventListener("click", (e) => { e.preventDefault(); delete saved.studentId; delete saved.classCode; delete saved.remaining; persist(); showWho(); });
 }
 showWho();
