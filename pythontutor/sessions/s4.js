@@ -610,10 +610,10 @@ def check(ns, code):
 <p><b>Your task</b> (about 10 minutes):</p>
 <ol>
 <li>On paper, work out weeks 3 to 6, and replace the <code>___</code> in <code>Expected_Inv</code> and <code>Expected_Order</code> with your answers.</li>
-<li>Press <b>Run</b>. The rest of the code is written: it runs the AI's code on the same case and adds a column <code>OK</code>, True when the AI matches your answer.</li>
-<li>Set <code>first_wrong_week</code> to the first week where <code>OK</code> is False.</li>
+<li>Press <b>Run</b>, then <b>Check my answer</b>. The rest of the code is written: it runs the AI's code on the same case and prints the full table, with a column <code>OK</code> that is True when the AI matches your answer.</li>
+<li>Look at the table: in which weeks is <code>OK</code> False?</li>
 </ol>`,
-    starter: "# 1. your answer, worked out by hand (weeks 1 and 2 are done)\ncase['Expected_Inv'] = [25, -5, ___, ___, ___, ___]\ncase['Expected_Order'] = [0, 55, ___, ___, ___, ___]\n\n# 2. the AI's code on the same case, compared with your answer (already written)\nresult_ai = simulate_ai(case['Demand'], init_inv=40, lead_time=2, s=20, S=50)\ncase['AI_Inv'] = result_ai['Ending_Inv']\ncase['AI_Order'] = result_ai['Order']\ncase['OK'] = (case['AI_Inv'] == case['Expected_Inv']) & (case['AI_Order'] == case['Expected_Order'])\nprint(case)\n\n# 3. the first week where OK is False\nfirst_wrong_week = ___\n",
+    starter: "# 1. your answer, worked out by hand (weeks 1 and 2 are done)\ncase['Expected_Inv'] = [25, -5, ___, ___, ___, ___]\ncase['Expected_Order'] = [0, 55, ___, ___, ___, ___]\n\n# 2. the AI's code on the same case, compared with your answer (already written)\nresult_ai = simulate_ai(case['Demand'], init_inv=40, lead_time=2, s=20, S=50)\ncase['AI_Inv'] = result_ai['Ending_Inv']\ncase['AI_Order'] = result_ai['Order']\ncase['OK'] = (case['AI_Inv'] == case['Expected_Inv']) & (case['AI_Order'] == case['Expected_Order'])\nprint(case)\n",
     check: H + `
 INV = [25, -5, -20, 20, 5, -10]
 ORD = [0, 55, 0, 0, 45, 0]
@@ -634,12 +634,7 @@ def check(ns, code):
     for w in range(2, 6):
         if c["Expected_Inv"].iloc[w] != INV[w] or c["Expected_Order"].iloc[w] != ORD[w]:
             return False, f"Your week {w + 1} doesn't match the correct answer yet. " + HINT[w + 1]
-    e = _has(ns, "first_wrong_week")
-    if e:
-        return False, e
-    if ns["first_wrong_week"] != 3:
-        return False, "Your hand-solved answer is right. Now look at the OK column in the output: which is the first week with False? Type that week number."
-    return True, "Correct! The AI's code goes wrong in week 3: it orders 70 units again, although 55 units are already on the way. It forgets the orders in transit. Why it matters: over a full year, this mistake makes the policy look like it costs $14,405 instead of $8,015, so a manager would wrongly drop a good policy. The code gave no error message: only your six weeks solved by hand caught it."
+    return True, "Correct! Your answer is right. Now look at the OK column: the AI's code first goes wrong in week 3, where it orders 70 units again although 55 units are already on the way. It forgets the orders in transit. Why it matters: over a full year, this mistake makes the policy look like it costs $14,405 instead of $8,015, so a manager would wrongly drop a good policy. The code gave no error message: only your six weeks solved by hand caught it."
 `,
   },
   // ------------------------------------------------------------------ After: Bass model
