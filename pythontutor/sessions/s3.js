@@ -520,7 +520,7 @@ def check(ns, code):
         return False, e
     if not _close(ns["loss_ns"], 101.5):
         return False, "Look at the NS line in the output: the AI's result is 913.5. loss_ns is your expected answer minus that result."
-    return True, "Correct! The normal order is right, but the other two are wrong. NS: the AI adds the shipping before checking the $1,000, so 990 + 25 = 1,015 gets 10% off, and the company loses $101.50 on one order. PE: ship_rates.get(province, 0) gives 0 for a province that isn't there, so the AI charges $200 to ship where you don't ship. If you had tested only the first order, you would have trusted this code. The fix: check the province first, apply the discount to the products only, then add the shipping."
+    return True, "Correct! The normal order is right, but the other two are wrong. NS: the AI adds the shipping before checking the $1,000, so 990 + 25 = 1,015 gets 10% off, and the company loses $101.50 on one order. PE: ship_rates.get(province, 0) gives 0 for a province that isn't there, so the AI accepts the PE order for $200, with free shipping, although you don't ship there. If you had tested only the first order, you would have trusted this code. The fix: check the province first, apply the discount to the products only, then add the shipping."
 `,
   },
   // ------------------------------------------------------------------ After
