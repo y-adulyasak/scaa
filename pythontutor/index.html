@@ -571,7 +571,26 @@ function showWho() {
   if (!TUTOR_URL || !saved.studentId) { w.textContent = ""; return; }
   const left = typeof saved.remaining === "number" ? ` · ${saved.remaining} hints left this week` : "";
   w.innerHTML = `Student ID ${esc(saved.studentId)}${left} · <a href="#" id="chg">change user</a>`;
-  $("chg").addEventListener("click", (e) => { e.preventDefault(); delete saved.studentId; delete saved.classCode; delete saved.remaining; persist(); showWho(); });
+  $("chg").addEventListener("click", (e) => { e.preventDefault(); confirmChangeUser(); });
+}
+// "change user": a warning first, then clear this browser's student ID, code, completed exercises and tutor
+// hints in every session. The browser id stays, so a sign-in lock still applies after the change.
+function confirmChangeUser() {
+  if (document.querySelector(".chgbox")) return;
+  const box = document.createElement("div");
+  box.className = "msg chgbox";
+  box.innerHTML = `<p><b>Change user?</b> This signs out ${esc(saved.studentId)} and deletes all of their work on this browser, in every session: their code, completed exercises and tutor hints. It can't be undone.</p>
+    <p>To keep a copy first, press <b>Save my work as PDF</b>. It saves this session; do the same on any other session page you want to keep.</p>
+    <div class="bar"><button class="btn" id="chgPdf">Save my work as PDF</button><button class="btn hot" id="chgYes">Delete and change user</button><button class="btn" id="chgNo">Cancel</button></div>`;
+  $("msgs").prepend(box);
+  box.querySelector("#chgPdf").addEventListener("click", () => $("pdf").click());
+  box.querySelector("#chgNo").addEventListener("click", () => box.remove());
+  box.querySelector("#chgYes").addEventListener("click", () => {
+    saved = saved.deviceId ? { deviceId: saved.deviceId } : {};
+    persist();
+    location.reload();
+  });
+  box.querySelector("#chgNo").focus();
 }
 showWho();
 
