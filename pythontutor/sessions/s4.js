@@ -114,21 +114,7 @@ def simulate(demand, init_inv, lead_time, s, S, fault=None):
 def simulate_ai(demand, init_inv, lead_time, s, S):
     return simulate(demand, init_inv, lead_time, s, S, fault='no_in_transit')
 
-case = pd.DataFrame({
-    'Demand': [15, 30, 15, 15, 15, 15],
-    'Expected_Inv': [25, -5, -20, 20, 5, -10],
-    'Expected_Order': [0, 55, 0, 0, 45, 0],
-}, index=range(1, 7))
-`;
-const VAL_DEMAND = `demand = pd.read_csv('DemandScenarios.csv', index_col='Week')['Scenario1']
-r = simulate(demand, 27, 2, 25, 70)
-r_ai = simulate_ai(demand, 27, 2, 25, 70)
-
-def summary(r):
-    stock = r['Ending_Inv'].clip(lower=0)
-    backlog = r['Ending_Inv'].clip(upper=0).abs()
-    cost = 5 * stock.sum() + 15 * backlog.sum() + 150 * (r['Order'] > 0).sum()
-    return f"average stock {stock.mean():.1f}, weeks short {(backlog > 0).sum()}, total cost \${cost:,.0f}"
+case = pd.DataFrame({'Demand': [15, 30, 15, 15, 15, 15]}, index=range(1, 7))
 `;
 
 export const EXERCISES = [
@@ -418,136 +404,6 @@ def check(ns, code):
     return True, "Correct! Your chart is below the output: weekly sales jump in some weeks, often when the product is in the flyer."
 `,
   },
-  // ------------------------------------------------------------------ Before: validation (about 10 minutes)
-  {
-    id: "s4-before-val-hand",
-    session: "Session 4",
-    part: "Before class",
-    title: "8. Validation step 1: solve a case by hand",
-    packages: PD,
-    learn: `
-<p><b>Code that runs is not always right.</b> An AI assistant can write an inventory simulation that runs without any error and still gives wrong numbers. To catch this, you first solve a small case <b>by hand</b>. Then you compare the code with your answer (step 2).</p>
-<p>The rule of the (s, S) policy, at the end of each week:</p>
-<ol>
-<li><b>Ending inventory</b> = start + units received this week - demand. It can be negative: that's a backlog.</li>
-<li><b>Position</b> = ending inventory + units ordered but not received yet.</li>
-<li>If the position is <b>below s</b>, order <b>S - position</b>. Otherwise, order 0.</li>
-<li>An order arrives <b>2 weeks later</b>, at the start of that week.</li>
-</ol>`,
-    statement: `
-<p>Policy: s = 20, S = 50, lead time 2 weeks, inventory at the start of week 1 = 40.</p>
-<table>
-<tr><th>Week</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr>
-<tr><td>Demand</td><td>15</td><td>30</td><td>15</td><td>15</td><td>15</td><td>15</td></tr>
-<tr><td>Ending inventory</td><td>25</td><td>-5</td><td>?</td><td>?</td><td>?</td><td>?</td></tr>
-<tr><td>Order</td><td>0</td><td>55</td><td>?</td><td>?</td><td>?</td><td>?</td></tr>
-</table>
-<p>Weeks 1 and 2 are done: week 1 ends at 40 - 15 = 25, not below 20, so no order. Week 2 ends at 25 - 30 = -5, below 20, so order 50 - (-5) = 55. These 55 units arrive in week 4.</p>
-<p><b>Your task:</b> replace each <code>___</code> with your answer for weeks 3 to 6. Use paper, not the computer. About 4 minutes.</p>`,
-    starter: "# ending inventory of weeks 1 to 6\nexpected_inv = [25, -5, ___, ___, ___, ___]\n\n# quantity ordered at the end of weeks 1 to 6\nexpected_order = [0, 55, ___, ___, ___, ___]\n\nprint(expected_inv)\nprint(expected_order)\n",
-    check: H + `
-INV = [25, -5, -20, 20, 5, -10]
-ORD = [0, 55, 0, 0, 45, 0]
-HINT = {
-    3: "Week 3: start at -5 and subtract the demand. For the order, the 55 units from week 2 haven't arrived yet: add them to the position.",
-    4: "Week 4: the 55 units from week 2 arrive this week. For the order: is the position below 20, or exactly 20?",
-    5: "Week 5: nothing is on the way any more, so the position is just the ending inventory.",
-    6: "Week 6: the order of week 5 is still on the way: add it to the position.",
-}
-def check(ns, code):
-    for name in ("expected_inv", "expected_order"):
-        e = _has(ns, name)
-        if e:
-            return False, e
-        v = ns[name]
-        if not isinstance(v, list) or len(v) != 6:
-            return False, f"{name} should be a list of 6 numbers, one per week. Replace each ___ with a number."
-    for w in range(2, 6):
-        if ns["expected_inv"][w] != INV[w] or ns["expected_order"][w] != ORD[w]:
-            return False, f"Week {w + 1} doesn't match yet. " + HINT[w + 1]
-    return True, "Correct! Ending inventory -20, 20, 5, -10 and orders 0, 0, 45, 0. In week 3 you don't order again, because 55 units are already on the way. In week 4, 20 is not below 20. This is your known answer for step 2."
-`,
-  },
-  {
-    id: "s4-before-val-compare",
-    session: "Session 4",
-    part: "Before class",
-    title: "9. Validation step 2: compare the AI's code with your answer",
-    packages: PD,
-    setup: VAL_SIM,
-    learn: `
-<p>An AI assistant wrote <code>simulate_ai(...)</code> from a short description of the policy. It's already loaded. It runs without any error and returns one row per week, with the columns <code>Ending_Inv</code> and <code>Order</code>.</p>
-<p>The table <code>case</code> holds your answer from step 1, in the columns <code>Expected_Inv</code> and <code>Expected_Order</code>.</p>
-<p>Comparing two columns with <code>==</code> gives True or False for each week. <code>&amp;</code> means "and": True only if both are True.</p>`,
-    statement: `
-<p>Most of the code is written. Complete the two blanks:</p>
-<ol>
-<li>The column <code>OK</code> should be True when <b>both</b> the inventory and the order match. The inventory part is done: add the order part after the <code>&amp;</code>.</li>
-<li>Run the code, look at the <code>OK</code> column, and set <code>first_wrong_week</code> to the first week with False.</li>
-</ol>
-<p class="tip">About 3 minutes. One False is enough: the code is wrong somewhere.</p>`,
-    starter: "result_ai = simulate_ai(case['Demand'], init_inv=40, lead_time=2, s=20, S=50)\n\ncompare = case.copy()\ncompare['AI_Inv'] = result_ai['Ending_Inv']\ncompare['AI_Order'] = result_ai['Order']\n\n# 1. True when both match\ncompare['OK'] = (compare['AI_Inv'] == compare['Expected_Inv']) & (___)\nprint(compare)\n\n# 2. the first week with False\nfirst_wrong_week = ___\n",
-    check: H + `
-def check(ns, code):
-    e = _has(ns, "compare")
-    if e:
-        return False, e
-    c = ns["compare"]
-    if not isinstance(c, pd.DataFrame) or "OK" not in c.columns:
-        return False, "compare should still be a DataFrame with a column OK."
-    ok = [bool(x) for x in c["OK"]]
-    ok_line = " ".join(l for l in code.split("\\n") if "compare['OK']" in l or 'compare["OK"]' in l)
-    if "AI_Order" not in ok_line:
-        return False, "The OK column doesn't compare the orders yet. After the &, compare compare['AI_Order'] with compare['Expected_Order'], inside the brackets."
-    if ok != [True, True, False, True, False, False]:
-        return False, "The OK column isn't right yet. After the &, write (compare['AI_Order'] == compare['Expected_Order'])."
-    e = _has(ns, "first_wrong_week")
-    if e:
-        return False, e
-    if ns["first_wrong_week"] != 3:
-        return False, "Look at the OK column in the output: which is the first week with False? Type that week number."
-    return True, "Correct! The AI's code goes wrong in week 3: it orders again although 55 units are already on the way. It forgets the orders in transit. Six weeks solved by hand caught an error that gives no error message."
-`,
-  },
-  {
-    id: "s4-before-val-rules",
-    aliases: ["s4-before-val-sense"],
-    session: "Session 4",
-    part: "Before class",
-    title: "10. Validation step 3: why it matters",
-    packages: PD,
-    data: ["EN/S04_Data_Structures_2/DemandScenarios.csv"],
-    setup: VAL_SIM + VAL_DEMAND,
-    learn: `
-<p>Now both versions run on a full year: 52 weeks of demand, with s = 25 and S = 70. Ready for you:</p>
-<ul>
-<li><code>r</code>: the result of the correct code</li>
-<li><code>r_ai</code>: the result of the AI's code</li>
-<li><code>summary(...)</code>: prints the average stock, the weeks short and the total cost of a result</li>
-</ul>
-<p>Some checks need no hand calculation. For example, with an order-up-to level S = 70, the stock can <b>never go above 70</b>. <code>(column &lt;= 70).all()</code> is True only if every week is at most 70.</p>`,
-    statement: `
-<ol>
-<li>Run the code and compare the two summaries.</li>
-<li>Complete <code>stock_ok</code>: is the AI's ending inventory <code>r_ai['Ending_Inv']</code> at most 70 in every week?</li>
-</ol>
-<p class="tip">About 3 minutes.</p>`,
-    starter: "print('Correct code:', summary(r))\nprint('AI code:     ', summary(r_ai))\n\n# the stock should never go above S = 70\nstock_ok = ___\nprint(stock_ok)\n",
-    check: H + `
-def check(ns, code):
-    e = _has(ns, "stock_ok")
-    if e:
-        return False, e
-    v = ns["stock_ok"]
-    if isinstance(v, (pd.Series, pd.DataFrame, list)):
-        return False, "stock_ok should be a single True or False. Add .all() at the end: (r_ai['Ending_Inv'] <= 70).all()."
-    if "r_ai" not in code.split("stock_ok", 1)[-1]:
-        return False, "Check the AI's result: use r_ai['Ending_Inv'], not r."
-    if bool(v):
-        return False, "stock_ok is True, but the AI's stock does go above 70. Use <= 70 on r_ai['Ending_Inv'], then .all()."
-    return True, "Correct! stock_ok is False: the AI's stock goes above 70, which this policy can never do. Its year also costs $14,405 instead of $8,015, so a manager would wrongly conclude that the policy is too expensive. A wrong simulation gives no error message, only a wrong decision."
-`,
-  },
   // ------------------------------------------------------------------ During
   {
     id: "s4-d-read",
@@ -723,6 +579,67 @@ def check(ns, code):
             return False, f"{col} is missing the ordering cost: $150 in the weeks with an order."
         return False, f"{col} adds up to {round(got.sum(), 2)}, but {exp} was expected. Check each of the three costs."
     return True, "Correct! P1 costs $8,360 and P2 costs $7,760 over the year, so P2 is the cheaper policy, despite ordering more often."
+`,
+  },
+  {
+    id: "s4-d-validate",
+    aliases: ["s4-before-val-hand", "s4-before-val-compare", "s4-before-val-rules", "s4-before-val-sense"],
+    session: "Session 4",
+    part: "During class",
+    title: "Ex 4. Check an AI-written simulation",
+    packages: PD,
+    setup: VAL_SIM,
+    learn: `
+<p><b>Code that runs is not always right.</b> An AI assistant wrote <code>simulate_ai(...)</code>, an (s, S) inventory simulation. It runs without any error. To find out whether it's right, you solve a small case <b>by hand</b> and compare.</p>
+<p>The rule, at the end of each week:</p>
+<ol>
+<li><b>Ending inventory</b> = start + units received this week - demand. It can be negative: that's a backlog.</li>
+<li><b>Position</b> = ending inventory + units ordered but not received yet.</li>
+<li>If the position is <b>below s</b>, order <b>S - position</b>. Otherwise, order 0.</li>
+<li>An order arrives <b>2 weeks later</b>, at the start of that week.</li>
+</ol>`,
+    statement: `
+<p>Policy: s = 20, S = 50, lead time 2 weeks, inventory at the start of week 1 = 40. The table <code>case</code> already holds the demand.</p>
+<table>
+<tr><th>Week</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr>
+<tr><td>Demand</td><td>15</td><td>30</td><td>15</td><td>15</td><td>15</td><td>15</td></tr>
+<tr><td>Ending inventory</td><td>25</td><td>-5</td><td>?</td><td>?</td><td>?</td><td>?</td></tr>
+<tr><td>Order</td><td>0</td><td>55</td><td>?</td><td>?</td><td>?</td><td>?</td></tr>
+</table>
+<p>Weeks 1 and 2 are done: week 1 ends at 40 - 15 = 25, not below 20, so no order. Week 2 ends at 25 - 30 = -5, below 20, so order 50 - (-5) = 55. These 55 units arrive in week 4.</p>
+<p><b>Your task</b> (about 10 minutes):</p>
+<ol>
+<li>On paper, work out weeks 3 to 6, and replace the <code>___</code> in <code>Expected_Inv</code> and <code>Expected_Order</code> with your answers.</li>
+<li>Press <b>Run</b>. The rest of the code is written: it runs the AI's code on the same case and adds a column <code>OK</code>, True when the AI matches your answer.</li>
+<li>Set <code>first_wrong_week</code> to the first week where <code>OK</code> is False.</li>
+</ol>`,
+    starter: "# 1. your answer, worked out by hand (weeks 1 and 2 are done)\ncase['Expected_Inv'] = [25, -5, ___, ___, ___, ___]\ncase['Expected_Order'] = [0, 55, ___, ___, ___, ___]\n\n# 2. the AI's code on the same case, compared with your answer (already written)\nresult_ai = simulate_ai(case['Demand'], init_inv=40, lead_time=2, s=20, S=50)\ncase['AI_Inv'] = result_ai['Ending_Inv']\ncase['AI_Order'] = result_ai['Order']\ncase['OK'] = (case['AI_Inv'] == case['Expected_Inv']) & (case['AI_Order'] == case['Expected_Order'])\nprint(case)\n\n# 3. the first week where OK is False\nfirst_wrong_week = ___\n",
+    check: H + `
+INV = [25, -5, -20, 20, 5, -10]
+ORD = [0, 55, 0, 0, 45, 0]
+HINT = {
+    3: "Week 3: start at -5 and subtract the demand. For the order, the 55 units from week 2 haven't arrived yet: add them to the position.",
+    4: "Week 4: the 55 units from week 2 arrive this week. For the order: is the position below 20, or exactly 20?",
+    5: "Week 5: nothing is on the way any more, so the position is just the ending inventory.",
+    6: "Week 6: the order of week 5 is still on the way: add it to the position.",
+}
+def check(ns, code):
+    e = _has(ns, "case")
+    if e:
+        return False, e
+    c = ns["case"]
+    for col in ("Expected_Inv", "Expected_Order"):
+        if col not in c.columns:
+            return False, f"case has no column {col}. Keep the line case['{col}'] = [...] and replace each ___ with a number."
+    for w in range(2, 6):
+        if c["Expected_Inv"].iloc[w] != INV[w] or c["Expected_Order"].iloc[w] != ORD[w]:
+            return False, f"Your week {w + 1} doesn't match the correct answer yet. " + HINT[w + 1]
+    e = _has(ns, "first_wrong_week")
+    if e:
+        return False, e
+    if ns["first_wrong_week"] != 3:
+        return False, "Your hand-solved answer is right. Now look at the OK column in the output: which is the first week with False? Type that week number."
+    return True, "Correct! The AI's code goes wrong in week 3: it orders 70 units again, although 55 units are already on the way. It forgets the orders in transit. Why it matters: over a full year, this mistake makes the policy look like it costs $14,405 instead of $8,015, so a manager would wrongly drop a good policy. The code gave no error message: only your six weeks solved by hand caught it."
 `,
   },
   // ------------------------------------------------------------------ After: Bass model
