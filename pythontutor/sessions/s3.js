@@ -470,7 +470,7 @@ def check(ns, code):
 `,
   },
   {
-    id: "s3-d-invoice",
+    id: "s3-d-invoice", setupGiven: true,  // its setup is given code (not an earlier answer), so the notebook download includes it
     session: "Session 3",
     part: "During class",
     title: "Ex 4. Would you send this invoice?",
@@ -680,6 +680,10 @@ def check(ns, code):
 <p class="tip">Ready for you: <code>agg_forecast</code>, <code>productionProjection</code>, <code>level_plan</code> and <code>chase_plan</code> are already defined.</p>`,
     starter: START + "print('Periods with a backlog in the level plan:', n_backlog)\nprint('Most employees needed in the chase plan:', max_employees_chase)\n",
     setup: PLAN,
+    // for the notebook download: the plans the statement says are ready, built with the student's own function
+    notebookSetup: `average_demand = round(sum(agg_forecast) / 12, 1)
+level_plan = productionProjection(agg_forecast, [average_demand] * 12)
+chase_plan = productionProjection(agg_forecast, agg_forecast)`,
     check: H + `
 def check(ns, code):
     for n in ["n_backlog", "max_employees_chase"]:

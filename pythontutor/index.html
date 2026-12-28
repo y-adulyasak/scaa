@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Change "build" whenever the page or its .js files change: open pages then reload themselves to the new version. -->
-<meta name="build" content="2026-12-28.1">
+<meta name="build" content="2026-12-28.2">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Python practice with an AI tutor</title>
 <meta name="claude:search" content="A practice page for beginner Python exercises in supply chain analytics, such as total demand, EOQ, reorder point and discount rules. Students write code in the browser, run it, get an automatic check, and can ask an AI tutor for hints that explain what went wrong without giving the solution. Looks like a light blue workbook with a code editor, output panel and tutor chat.">
@@ -152,6 +152,7 @@ textarea{flex:1;border:0;outline:0;resize:vertical;min-height:260px;padding:12px
       <button class="btn" id="check" disabled>Check my answer</button>
       <button class="btn" id="reset">Reset code</button>
       <button class="btn" id="pdf" disabled>Save my work as PDF</button>
+      <button class="btn" id="ipynb">Save as notebook (.ipynb)</button>
       <span class="hint" id="pystatus">Loading Python in your browser…</span>
     </div>
 
@@ -594,10 +595,11 @@ function confirmChangeUser() {
   const box = document.createElement("div");
   box.className = "msg chgbox";
   box.innerHTML = `<p><b>Change user?</b> This signs out ${esc(saved.studentId)} and deletes all of their work on this browser, in every session: their code, completed exercises and tutor hints. It can't be undone.</p>
-    <p>To keep a copy first, press <b>Save my work as PDF</b>. It saves this session; do the same on any other session page you want to keep.</p>
-    <div class="bar"><button class="btn" id="chgPdf">Save my work as PDF</button><button class="btn hot" id="chgYes">Delete and change user</button><button class="btn" id="chgNo">Cancel</button></div>`;
+    <p>To keep a copy first, save it as a PDF or a notebook (.ipynb, for Colab or Jupyter). This saves this session; do the same on any other session page you want to keep.</p>
+    <div class="bar"><button class="btn" id="chgPdf">Save my work as PDF</button><button class="btn" id="chgNb">Save as notebook</button><button class="btn hot" id="chgYes">Delete and change user</button><button class="btn" id="chgNo">Cancel</button></div>`;
   $("msgs").prepend(box);
   box.querySelector("#chgPdf").addEventListener("click", () => $("pdf").click());
+  box.querySelector("#chgNb").addEventListener("click", saveNotebook);
   box.querySelector("#chgNo").addEventListener("click", () => box.remove());
   box.querySelector("#chgYes").addEventListener("click", () => {
     saved = saved.deviceId ? { deviceId: saved.deviceId } : {};
@@ -680,6 +682,44 @@ $("resetTutor").addEventListener("click", () => {
   delete saved.hints[current.id]; persist(); renderHints();
   $("tstatus").textContent = "The tutor's hints for this exercise were cleared. Your code is unchanged.";
 });
+
+// ---- Save my work as a notebook (.ipynb) for Colab or Jupyter --------------
+// Built in the browser and downloaded: nothing is uploaded anywhere. The hidden checks are not included.
+function notebookCells() {
+  const md = (text) => ({ cell_type: "markdown", metadata: {}, source: text });
+  const code = (text) => ({ cell_type: "code", metadata: {}, execution_count: null, outputs: [], source: text });
+  const d = new Date();
+  const date = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const cells = [md(`# ${SESSION.title}: my work\n\n${saved.studentId ? "Student ID " + saved.studentId + " · " : ""}Saved ${date} from the practice page.\n\n` +
+    "**To run it:** in Google Colab, choose *File → Upload notebook* and pick this file; in Jupyter, open it. Run the cells from top to bottom: later exercises use your answers to earlier ones.")];
+  const files = [...new Set(EXERCISES.flatMap((ex) => ex.data || []))];
+  if (files.length) cells.push(md("**Setup: run this cell first.** It downloads the data files that these exercises read."),
+    code("import urllib.request\nBASE = " + JSON.stringify(DATA_BASE) + "\nfor path in " + JSON.stringify(files) + ":\n" +
+         "    urllib.request.urlretrieve(BASE + path, path.split('/')[-1])\nprint('Data files ready')"));
+  for (const ex of EXERCISES) {
+    const mine = saved.code[ex.id];
+    const started = mine !== undefined && mine !== ex.starter;
+    cells.push(md(`## ${ex.part || ex.session}: ${ex.title}\n\n` + (ex.learn ? ex.learn + "\n\n" : "") + ex.statement));
+    // Only given code goes in. Other setups hold earlier answers: in the notebook, the student's own cells above provide them.
+    if (ex.setup && ex.setupGiven) cells.push(code("# Given code for this exercise: run it before your code\n" + ex.setup.trim()));
+    if (ex.notebookSetup) cells.push(code("# Given code for this exercise: run it before your code\n" + ex.notebookSetup.trim()));
+    cells.push(code(started ? mine : ex.starter));
+    cells.push(md(saved.solved[ex.id] ? "*Automatic check on the practice page: correct.*" : started ? "*Automatic check on the practice page: not yet.*" : "*Not attempted yet.*"));
+  }
+  // .ipynb stores each cell's text as a list of lines
+  cells.forEach((c) => { c.source = c.source.split("\n").map((l, i, a) => i < a.length - 1 ? l + "\n" : l).filter((l, i, a) => l !== "" || i < a.length - 1); });
+  return { cells, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" }, language_info: { name: "python" } }, nbformat: 4, nbformat_minor: 4 };
+}
+function saveNotebook() {
+  const blob = new Blob([JSON.stringify(notebookCells(), null, 1)], { type: "application/x-ipynb+json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `S${SESSION.n}_my_work${saved.studentId ? "_" + saved.studentId.replace(/[^A-Za-z0-9_-]/g, "") : ""}.ipynb`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  $("pystatus").innerHTML = `Notebook saved as <b>${esc(a.download)}</b> in your downloads. To use it in Colab, choose <b>File → Upload notebook</b> there and pick the file; in Jupyter, just open it.`;
+}
+$("ipynb").addEventListener("click", saveNotebook);
 
 // ---- Save my work as PDF (the browser's print window, "Save as PDF") ------
 $("pdf").addEventListener("click", async () => {

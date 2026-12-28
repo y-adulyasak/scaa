@@ -582,7 +582,7 @@ def check(ns, code):
 `,
   },
   {
-    id: "s4-d-validate",
+    id: "s4-d-validate", setupGiven: true,  // its setup is given code (not an earlier answer), so the notebook download includes it
     aliases: ["s4-before-val-hand", "s4-before-val-compare", "s4-before-val-rules", "s4-before-val-sense"],
     session: "Session 4",
     part: "During class",
