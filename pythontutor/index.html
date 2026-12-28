@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Change "build" whenever the page or its .js files change: open pages then reload themselves to the new version. -->
+<meta name="build" content="2026-12-28.1">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Python practice with an AI tutor</title>
 <meta name="claude:search" content="A practice page for beginner Python exercises in supply chain analytics, such as total demand, EOQ, reorder point and discount rules. Students write code in the browser, run it, get an automatic check, and can ask an AI tutor for hints that explain what went wrong without giving the solution. Looks like a light blue workbook with a code editor, output panel and tutor chat.">
@@ -184,8 +186,20 @@ textarea{flex:1;border:0;outline:0;resize:vertical;min-height:260px;padding:12px
 
 <script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
 <script type="module">
-import { SESSIONS } from "./sessions/index.js";
-import { TUTOR_RULES, buildTutorMessage, stripTags } from "./tutor-prompt.js";
+// New version? GitHub Pages lets browsers keep a page for 10 minutes. Ask for the newest copy, and reload once if its build differs.
+const BUILD = document.querySelector('meta[name="build"]')?.content || "";
+(async () => {
+  try {
+    const html = await (await fetch(location.pathname + location.search, { cache: "no-store" })).text();
+    const latest = (html.match(/<meta name="build" content="([^"]+)"/) || [])[1];
+    if (latest && latest !== BUILD && sessionStorage.getItem("reloadedFor") !== latest) {
+      sessionStorage.setItem("reloadedFor", latest);
+      location.reload();
+    }
+  } catch {}
+})();
+const { SESSIONS } = await import("./sessions/index.js?v=" + BUILD);
+const { TUTOR_RULES, buildTutorMessage, stripTags } = await import("./tutor-prompt.js?v=" + BUILD);
 
 // ---- Settings -------------------------------------------------------------
 // Choose ONE way to run the tutor (see README):
@@ -216,7 +230,7 @@ if (!SESSION) {
     `<a class="sess" href="?s=${x.n}"><b>${esc(x.title)}</b>${esc(x.about)}</a>`).join("");
   await new Promise(() => {}); // stop here: the list needs nothing else
 }
-const { EXERCISES } = await import(`./sessions/s${SESSION.n}.js`);
+const { EXERCISES } = await import(`./sessions/s${SESSION.n}.js?v=${BUILD}`);
 $("pageTitle").textContent = SESSION.title;
 $("crumb").hidden = false;
 document.title = SESSION.title + " · Python practice";
