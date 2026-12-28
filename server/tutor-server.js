@@ -7,6 +7,7 @@
 //   - a D1 database binding named   DB
 //   - a secret named                ANTHROPIC_API_KEY   (your Claude API key)
 //   - a secret named                ADMIN_PASSWORD      (for the class-list page)
+// Then, on the /admin page, set the CLASS CODE that students type with their ID.
 //
 // Pages it serves:
 //   https://<your-worker>.workers.dev/        "Tutor is running" (a quick check)
@@ -24,6 +25,12 @@ const SETTINGS = {
   DAILY_HINTS_CLASS: 2000,
   // The class limit resets every midnight, and the student limit every Monday at midnight, in this time zone.
   TIMEZONE: "America/Toronto",
+  // Sign-in protection. After this many wrong tries (ID or class code) from one browser, only that browser is
+  // locked for LOCK_MINUTES. Nobody else is affected: other students, even on the same Wi-Fi, keep working.
+  SIGNIN_ATTEMPTS: 3,
+  LOCK_MINUTES: 15,
+  // Wrong admin passwords from one network before the admin page locks there for LOCK_MINUTES.
+  ADMIN_ATTEMPTS: 5,
 };
 // -----------------------------------------------------------------------------
 
@@ -69,9 +76,32 @@ async function ensureTables(db) {
   await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS students (id TEXT PRIMARY KEY)"),
     db.prepare("CREATE TABLE IF NOT EXISTS usage (key TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (key, day))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS fails (key TEXT PRIMARY KEY, count INTEGER NOT NULL, since INTEGER NOT NULL)"),
   ]);
   tablesReady = true;
 }
+
+// ----- Failed sign-ins and admin passwords, counted on the server ------------
+// A row counts failures for one key ("dev:<network>|<browser>" for students, "admin:<network>") since a start time.
+const clientIp = (request) => request.headers.get("CF-Connecting-IP") || "unknown";
+async function lockedFor(db, key, max, minutes) {
+  const row = await db.prepare("SELECT count, since FROM fails WHERE key = ?").bind(key).first();
+  if (!row) return 0;
+  const left = row.since + minutes * 60000 - Date.now();
+  if (left <= 0) { await db.prepare("DELETE FROM fails WHERE key = ?").bind(key).run(); return 0; }
+  return row.count >= max ? Math.ceil(left / 60000) : 0;
+}
+async function addFail(db, key, minutes) {
+  const now = Date.now();
+  // a count older than its window starts again from 1
+  return db.prepare(`INSERT INTO fails (key, count, since) VALUES (?1, 1, ?2)
+    ON CONFLICT(key) DO UPDATE SET count = CASE WHEN since + ?3 < ?2 THEN 1 ELSE count + 1 END,
+                                   since = CASE WHEN since + ?3 < ?2 THEN ?2 ELSE since END
+    RETURNING count`).bind(key, now, minutes * 60000).first("count");
+}
+const clearFails = (db, key) => db.prepare("DELETE FROM fails WHERE key = ?").bind(key).run();
+const getSetting = (db, name) => db.prepare("SELECT value FROM settings WHERE name = ?").bind(name).first("value");
 
 function buildMessage(p) {
   return [
@@ -117,11 +147,29 @@ async function hint(request, env) {
   let body;
   try { body = await request.json(); } catch { return json({ error: "Bad request." }, 400); }
 
-  // Who is asking: the student ID must be on the class list.
+  // Who is asking: every request needs a student ID on the class list AND the class code.
+  const db0 = env.DB;
+  const classCode = await getSetting(db0, "class_code");
+  if (!classCode) return json({ error: "setup", message: "The tutor is not set up yet (no class code). Ask your instructor." }, 503);
   const studentId = normId(body.studentId);
-  if (!studentId) return json({ error: "need_id", message: "Enter your student ID to use the tutor." }, 401);
-  const known = await env.DB.prepare("SELECT 1 AS ok FROM students WHERE id = ?").bind(studentId).first();
-  if (!known) return json({ error: "unknown_id", message: "That student ID is not on the class list. Check it, or ask your instructor." }, 401);
+  if (!studentId || !body.classCode) return json({ error: "need_signin", message: "Enter your student ID and the class code to use the tutor." }, 401);
+  // The lock is for this browser only (a random id the page keeps), on this network.
+  const device = /^[A-Za-z0-9-]{8,64}$/.test(String(body.deviceId || "")) ? body.deviceId : "id-" + studentId;
+  const idKey = "dev:" + clientIp(request) + "|" + device;
+  const lockMsg = (m) => json({ error: "locked", message: `Too many wrong tries. Wait ${m} minute${m === 1 ? "" : "s"} and try again, or ask your instructor.` }, 429);
+  if (Math.random() < 0.02) await db0.prepare("DELETE FROM fails WHERE since < ?").bind(Date.now() - 24 * 3600000).run();
+  const wait = await lockedFor(db0, idKey, SETTINGS.SIGNIN_ATTEMPTS, SETTINGS.LOCK_MINUTES);
+  if (wait) return lockMsg(wait);
+  const codeOk = await samePassword(String(body.classCode).trim().toUpperCase(), classCode.toUpperCase());
+  const known = await db0.prepare("SELECT 1 AS ok FROM students WHERE id = ?").bind(studentId).first();
+  if (!codeOk || !known) {
+    // the same answer whether the ID or the code is wrong
+    const n = await addFail(db0, idKey, SETTINGS.LOCK_MINUTES);
+    if (n >= SETTINGS.SIGNIN_ATTEMPTS) return lockMsg(SETTINGS.LOCK_MINUTES);
+    const left = SETTINGS.SIGNIN_ATTEMPTS - n;
+    return json({ error: "bad_signin", message: `That student ID or class code is not right. ${left} ${left === 1 ? "try" : "tries"} left.` }, 401);
+  }
+  await clearFails(db0, idKey);
 
   // Stay on topic: the request must come from one of the page's exercises.
   if (!/^[a-z0-9-]{1,60}$/.test(String(body.exerciseId || "")) || !body.exerciseText)
@@ -218,8 +266,16 @@ async function admin(request, env, url) {
   if (!env.ADMIN_PASSWORD) return json({ error: "Add a secret named ADMIN_PASSWORD first (Worker > Settings > Variables and Secrets)." }, 500);
   let body;
   try { body = await request.json(); } catch { return json({ error: "Bad request." }, 400); }
-  if (!(await samePassword(body.password, env.ADMIN_PASSWORD))) return json({ error: "Wrong password." }, 401);
   const db = env.DB;
+  const adminKey = "admin:" + clientIp(request);
+  const adminWait = await lockedFor(db, adminKey, SETTINGS.ADMIN_ATTEMPTS, SETTINGS.LOCK_MINUTES);
+  if (adminWait) return json({ error: `Too many wrong passwords. Try again in ${adminWait} minute${adminWait === 1 ? "" : "s"}.` }, 429);
+  if (!(await samePassword(body.password, env.ADMIN_PASSWORD))) {
+    const n = await addFail(db, adminKey, SETTINGS.LOCK_MINUTES);
+    const left = SETTINGS.ADMIN_ATTEMPTS - n;
+    return json({ error: left > 0 ? `Wrong password. ${left} ${left === 1 ? "try" : "tries"} left.` : `Too many wrong passwords. Try again in ${SETTINGS.LOCK_MINUTES} minutes.` }, 401);
+  }
+  await clearFails(db, adminKey);
 
   const allIds = async () => (await db.prepare("SELECT id FROM students").all()).results.map((r) => r.id);
 
@@ -251,6 +307,26 @@ async function admin(request, env, url) {
       for (let i = 0; i < remove.length; i += 500) await db.batch(remove.slice(i, i + 500).map((id) => del.bind(id)));
     }
     return json({ done: body.confirm === true, total: current.length, remove: remove.length, keep, notOnList: notOnList.slice(0, 20) });
+  }
+
+  if (url.pathname === "/admin/code") {
+    // Show or change the class code that students type once, with their ID.
+    if (body.code !== undefined) {
+      const code = String(body.code).trim();
+      if (!/^[A-Za-z0-9._-]{4,40}$/.test(code)) return json({ error: "Use 4 to 40 letters or digits (no spaces) for the class code." }, 400);
+      await db.prepare("INSERT INTO settings (name, value) VALUES ('class_code', ?1) ON CONFLICT(name) DO UPDATE SET value = ?1").bind(code).run();
+    }
+    return json({ code: (await getSetting(db, "class_code")) || "" });
+  }
+
+  if (url.pathname === "/admin/locks") {
+    // Sign-in locks: list them, or clear them all (unlock: true).
+    if (body.unlock === true) await db.prepare("DELETE FROM fails WHERE key NOT LIKE 'admin:%'").run();
+    const start = Date.now() - SETTINGS.LOCK_MINUTES * 60000;
+    await db.prepare("DELETE FROM fails WHERE since < ?").bind(start).run();  // old rows no longer count
+    const r = await db.prepare("SELECT SUM(count >= ?1) AS locked, COUNT(*) AS tried, MAX(CASE WHEN count >= ?1 THEN since END) AS last FROM fails WHERE key LIKE 'dev:%'")
+      .bind(SETTINGS.SIGNIN_ATTEMPTS).first();
+    return json({ locked: r.locked || 0, tried: r.tried || 0, minutes: r.last ? Math.ceil((r.last - start) / 60000) : 0 });
   }
 
   if (url.pathname === "/admin/reset") {
@@ -312,6 +388,14 @@ small{color:#4a6873}
 <h1>Tutor admin</h1><small>Class list and hint usage for the Python practice tutor.</small>
 <div class="card"><label for="pw"><b>Admin password</b> (the ADMIN_PASSWORD secret)</label><input id="pw" type="password" autocomplete="current-password"></div>
 
+<h2>Class code</h2>
+<div class="card">
+<p>Students type this code once, with their student ID, the first time they ask the tutor. Change it to lock out anyone who has the old code; students then type the new one once.</p>
+<input id="code" autocomplete="off" aria-label="Class code" placeholder="Press Show to see the current code">
+<button id="codeShow" class="alt" style="margin-top:10px">Show</button> <button id="codeSave">Save class code</button>
+<div id="codeMsg" class="msg"></div>
+</div>
+
 <h2>Class list</h2>
 <div class="card">
 <p>Paste student IDs, one per line, or a CSV with the ID in the first column (a header row and other columns are ignored). Or choose a .csv / .txt file.</p>
@@ -329,6 +413,13 @@ small{color:#4a6873}
 <textarea id="keep" style="min-height:70px">TEST001</textarea>
 <button id="clearPreview" class="alt">Preview</button> <button id="clearGo" hidden>Delete</button>
 <div id="clearMsg" class="msg"></div>
+</div>
+
+<h2>Sign-in locks</h2>
+<div class="card">
+<p>After ${SETTINGS.SIGNIN_ATTEMPTS} wrong tries (student ID or class code), only that browser is locked for ${SETTINGS.LOCK_MINUTES} minutes. Everyone else keeps working. Unlock lets locked browsers try again now.</p>
+<button id="locks" class="alt">Show locks</button> <button id="unlock">Unlock all</button>
+<div id="locksMsg" class="msg"></div>
 </div>
 
 <h2>Reset a student's hints</h2>
@@ -365,6 +456,23 @@ async function saveList(mode) {
   } catch (e) { show($("saveMsg"), e.message, false); }
 }
 $("add").addEventListener("click", () => saveList("add"));
+$("codeShow").addEventListener("click", async () => {
+  try { const r = await call("/admin/code", {}); $("code").value = r.code; show($("codeMsg"), r.code ? "This is the current class code." : "No class code yet: the tutor refuses everyone until you save one.", !!r.code); }
+  catch (e) { show($("codeMsg"), e.message, false); }
+});
+$("codeSave").addEventListener("click", async () => {
+  try { const r = await call("/admin/code", { code: $("code").value }); show($("codeMsg"), "Saved. The class code is now " + r.code + ".", true); }
+  catch (e) { show($("codeMsg"), e.message, false); }
+});
+async function locks(unlock) {
+  try {
+    const r = await call("/admin/locks", { unlock });
+    show($("locksMsg"), (unlock ? "Unlocked. " : "") + (r.locked ? r.locked + " browser(s) locked, for " + r.minutes + " more minutes at most." : "Nothing is locked.") +
+      (r.tried > r.locked ? " Browsers with a recent wrong try that are not locked: " + (r.tried - r.locked) + "." : ""), true);
+  } catch (e) { show($("locksMsg"), e.message, false); }
+}
+$("locks").addEventListener("click", () => locks(false));
+$("unlock").addEventListener("click", () => locks(true));
 $("save").addEventListener("click", () => saveList("replace"));
 let pending = null;
 $("keep").addEventListener("input", () => { pending = null; $("clearGo").hidden = true; });

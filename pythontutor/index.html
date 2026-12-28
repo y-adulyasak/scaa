@@ -63,7 +63,9 @@ textarea{flex:1;border:0;outline:0;resize:vertical;min-height:260px;padding:12px
 .info:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .help{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:15px}
 .help p{margin:0 0 6px}.help ol{margin:0 0 6px;padding-left:22px}
-.ask input{flex:1 1 260px;font:16px Inter,sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:2px solid var(--line);background:var(--code);color:var(--ink)}
+.slabel{display:block;font-weight:600;font-size:14px;margin:8px 0 4px}
+.signin>input{width:100%}
+.ask input,.signin>input{flex:1 1 260px;font:16px Inter,sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:2px solid var(--line);background:var(--code);color:var(--ink)}
 .msgs{display:grid;gap:10px;margin-top:14px}
 .msg{padding:12px 14px;border-radius:10px;background:var(--code);border:1px solid var(--line)}
 .msg.me{border-style:dashed;color:var(--soft)}
@@ -512,18 +514,19 @@ if (!TUTOR_URL && !CHAT_URL && window.claude?.use) {
 
 async function askTutor(payload) {
   if (TUTOR_URL) {
-    if (!saved.studentId) {
-      payload.studentId = await askStudentId("Enter your student ID to use the tutor:");
-      if (!payload.studentId) throw new Error("Your student ID is needed to use the tutor.");
+    if (!saved.studentId || !saved.classCode) {
+      if (!(await askSignIn("To use the tutor, enter your student ID and the class code from your instructor (only once on this device)."))) throw new Error("Your student ID and the class code are needed to use the tutor.");
     }
+    if (!saved.deviceId) { saved.deviceId = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now(); persist(); }
+    payload.studentId = saved.studentId; payload.classCode = saved.classCode; payload.deviceId = saved.deviceId;
     const res = await fetch(TUTOR_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const data = await res.json().catch(() => ({}));
-    if (data.error === "need_id" || data.error === "unknown_id") {
-      delete saved.studentId; persist(); showWho();
-      payload.studentId = await askStudentId(data.message);
-      if (!payload.studentId) throw new Error("Your student ID is needed to use the tutor.");
+    if (data.error === "need_signin" || data.error === "bad_signin") {
+      delete saved.classCode; persist(); showWho();
+      if (!(await askSignIn(data.message))) throw new Error("Your student ID and the class code are needed to use the tutor.");
       return askTutor(payload);
     }
+    if (data.error === "locked") { delete saved.classCode; persist(); showWho(); }
     if (!res.ok) throw new Error(data.message || "The tutor is unavailable right now.");
     if (typeof data.remaining === "number") { saved.remaining = data.remaining; persist(); showWho(); }
     return data.reply;
@@ -537,22 +540,29 @@ async function askTutor(payload) {
   throw new Error("The tutor is not set up on this page yet (no server address).");
 }
 
-function askStudentId(prompt) {
-  // A small built-in box (browser pop-ups are not used).
+function askSignIn(prompt) {
+  // A small built-in box (browser pop-ups are not used). Resolves true once both fields are filled.
   return new Promise((resolve) => {
+    document.querySelectorAll(".signin").forEach((b) => b.remove());
     const box = document.createElement("div");
-    box.className = "msg";
-    box.innerHTML = `<p></p><div class="ask"><input id="sid" maxlength="40" autocomplete="off" inputmode="text" aria-label="Student ID"><button class="btn primary" id="sidok">OK</button></div>`;
+    box.className = "msg signin";
+    box.innerHTML = `<p></p>
+      <label class="slabel" for="sid">Student ID</label><input id="sid" maxlength="40" autocomplete="off" inputmode="text">
+      <label class="slabel" for="scode">Class code</label>
+      <div class="ask"><input id="scode" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn primary" id="sidok">OK</button></div>`;
     box.querySelector("p").textContent = prompt;
+    box.querySelector("#sid").value = saved.studentId || "";
     $("msgs").prepend(box);
     const done = () => {
-      const v = box.querySelector("#sid").value.replace(/\s+/g, "");
-      if (v) { saved.studentId = v; persist(); showWho(); }
-      box.remove(); resolve(v);
+      const id = box.querySelector("#sid").value.replace(/\s+/g, "");
+      const code = box.querySelector("#scode").value.trim();
+      if (!id || !code) { box.querySelector(id ? "#scode" : "#sid").focus(); return; }
+      saved.studentId = id; saved.classCode = code; persist(); showWho();
+      box.remove(); resolve(true);
     };
     box.querySelector("#sidok").addEventListener("click", done);
-    box.querySelector("#sid").addEventListener("keydown", (e) => { if (e.key === "Enter") done(); });
-    box.querySelector("#sid").focus();
+    box.querySelectorAll("input").forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") done(); }));
+    box.querySelector(saved.studentId ? "#scode" : "#sid").focus();
   });
 }
 
@@ -561,7 +571,7 @@ function showWho() {
   if (!TUTOR_URL || !saved.studentId) { w.textContent = ""; return; }
   const left = typeof saved.remaining === "number" ? ` · ${saved.remaining} hints left this week` : "";
   w.innerHTML = `Student ID ${esc(saved.studentId)}${left} · <a href="#" id="chg">change</a>`;
-  $("chg").addEventListener("click", (e) => { e.preventDefault(); delete saved.studentId; delete saved.remaining; persist(); showWho(); });
+  $("chg").addEventListener("click", (e) => { e.preventDefault(); delete saved.studentId; delete saved.classCode; delete saved.remaining; persist(); showWho(); });
 }
 showWho();
 
@@ -569,14 +579,14 @@ $("askBtn").addEventListener("click", async () => {
   if (!py) return;
   const btn = $("askBtn");
   // Always look at the code as it is now.
-  runAndCheck(true);
-  const r = last[current.id];
+  await runAndCheck(true);
+  const r = last[current.id] || { code: $("code").value, output: "", error: "", checkMessage: "" };
   const question = $("question").value.trim();
   const tutorHints = hintList().filter((h) => h.role === "tutor").map((h) => h.text);
   const payload = {
     exerciseId: current.id, exerciseTitle: current.title, exerciseSession: current.session, exerciseText: stripTags(current.statement) + (current.learn ? "\n\nBackground shown to the student: " + stripTags(current.learn) : ""),
     code: r.code, output: r.output, error: r.error, checkMessage: r.checkMessage,
-    question, hintLevel: level(), previousHints: tutorHints.slice(-3), studentId: saved.studentId,
+    question, hintLevel: level(), previousHints: tutorHints.slice(-3),
   };
   if (!TUTOR_URL && CHAT_URL) { askChat(payload); return; }
   btn.disabled = true; $("tstatus").textContent = "The tutor is reading your code…";

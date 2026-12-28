@@ -49,13 +49,18 @@ You create two free or low-cost accounts: **Claude Console** (for the AI, pay pe
 
 7. **Check it works:** open the Worker's address from step 2 in your browser. It should say **Tutor is running.** If it says "Setup not finished", redo step 4.
 
-8. **Upload the class list:**
+8. **Set the class code** (the tutor refuses everyone until there is one):
+   - On the same `/admin` page, type your admin password, type a code under **Class code** (4 to 40 letters or digits, no spaces) and select **Save class code**. **Show** displays the current code.
+   - Give the code to students in class or on Canvas, not on the public practice page or in GitHub. Students type it once per browser, together with their student ID. Capital letters don't matter.
+   - To shut out someone who has the code, save a new one. Every student then types the new code once.
+
+9. **Upload the class list:**
    - Open the same address with `/admin` at the end, for example `https://sc-python-tutor.<your-name>.workers.dev/admin`.
    - Type your admin password. Then either choose your CSV/text file, or paste the IDs (one per line; you can copy a column straight from Excel).
    - Select **Add to class list**. It says how many new IDs were added and lists any lines it skipped. Students already on the list stay.
    - **Replace the whole list** makes the pasted IDs the only ones on the list.
    - **Delete students** (for a new term) deletes every ID except the ones you list as IDs that won't be deleted, such as `TEST001`. Press **Preview** first: it shows how many IDs will be deleted and kept, then **Delete** does it. This can't be undone.
-   - To add late registrations, save the full list again: saving replaces the old list.
+   - To add late registrations, paste only the new IDs and select **Add to class list**.
    - **Show usage** on the same page shows hints per day and who used most this week.
    - **Show class list** on the same page lists every student ID with the hints used and left this week, and a **Reset** button on each row. It needs the admin password.
    - **Reset a student's hints** on the same page gives one ID its full weekly hints again. It starts filled in with `TEST001`, your test ID; type another ID to reset a student. It uses the same admin password.
@@ -74,6 +79,15 @@ You create two free or low-cost accounts: **Claude Console** (for the AI, pay pe
 The Worker only answers requests from `https://y-adulyasak.github.io`. If the page lives anywhere else, change `ALLOWED_PAGES` (next section).
 
 ---
+
+## Protection against bots and spam
+
+- **Every tutor request** needs a student ID on the class list and the class code, checked on the server. A bot that skips the page gets nothing.
+- **Wrong tries:** after 3 wrong tries (wrong ID or wrong code), only that browser is locked for 15 minutes. Other students keep working, even on the same campus Wi-Fi, and so does the real student whose ID was typed. **Sign-in locks** on the admin page shows the locks, and **Unlock all** lifts them. The message is the same for a wrong ID and a wrong code, so nobody can test which IDs exist.
+- **Admin page:** after 5 wrong admin passwords from one network, the admin page is locked there for 15 minutes. Students are not affected.
+- **Hint limits:** 6 hints per minute and 30 per week per student, and 2,000 per day for the whole class. A wrong sign-in never reaches Claude, so it costs nothing.
+- **Hard cap on cost:** keep the monthly spend limit from Part 1 (Claude Console, **Settings → Limits**). Whatever happens, the bill can't go above it.
+- **Cloudflare:** the free `workers.dev` address can't use Cloudflare's rate-limiting rules, which need your own domain, and Workers' built-in rate-limit setting can't be set from the dashboard. The limits above are in `tutor-server.js` instead, so nothing needs setting in Cloudflare.
 
 ## Changing settings later
 
