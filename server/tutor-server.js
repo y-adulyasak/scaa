@@ -196,6 +196,19 @@ async function hint(request, env) {
 }
 
 // ----- Admin page: class list and usage ---------------------------------------
+// One ID per line, or a CSV with the ID in the first column. A header row, blank lines and # comments are ignored.
+function parseIds(text) {
+  const ids = new Set(), skipped = [];
+  String(text || "").split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim() || line.trim().startsWith("#")) return;
+    const first = normId(line.split(/[,;\t]/)[0]);
+    if (i === 0 && /ID|MATRICULE|STUDENT/.test(first)) return;
+    if (!/^[A-Z0-9._-]{1,40}$/.test(first)) { skipped.push(line.trim().slice(0, 60)); return; }
+    ids.add(first);
+  });
+  return { ids, skipped };
+}
+
 async function admin(request, env, url) {
   if (url.pathname === "/admin" && request.method === "GET")
     return new Response(ADMIN_PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
@@ -208,21 +221,36 @@ async function admin(request, env, url) {
   if (!(await samePassword(body.password, env.ADMIN_PASSWORD))) return json({ error: "Wrong password." }, 401);
   const db = env.DB;
 
+  const allIds = async () => (await db.prepare("SELECT id FROM students").all()).results.map((r) => r.id);
+
   if (url.pathname === "/admin/ids") {
-    const ids = new Set(), skipped = [];
-    String(body.list || "").split(/\r?\n/).forEach((line, i) => {
-      if (!line.trim() || line.trim().startsWith("#")) return;
-      const first = normId(line.split(/[,;\t]/)[0]);
-      if (i === 0 && /ID|MATRICULE|STUDENT/.test(first)) return;
-      if (!/^[A-Z0-9._-]{1,40}$/.test(first)) { skipped.push(line.trim().slice(0, 60)); return; }
-      ids.add(first);
-    });
+    // mode "add": keep the current list and add the new IDs. mode "replace": the pasted list becomes the whole list.
+    const { ids, skipped } = parseIds(body.list);
     if (ids.size === 0) return json({ error: "No student IDs found in what you pasted. Nothing was changed." }, 400);
+    const before = new Set(await allIds());
     const insert = db.prepare("INSERT OR IGNORE INTO students (id) VALUES (?)");
     const all = [...ids];
-    await db.prepare("DELETE FROM students").run();
+    if (body.mode === "replace") await db.prepare("DELETE FROM students").run();
     for (let i = 0; i < all.length; i += 500) await db.batch(all.slice(i, i + 500).map((id) => insert.bind(id)));
-    return json({ loaded: all.length, skipped: skipped.slice(0, 20), skippedCount: skipped.length });
+    const added = body.mode === "replace" ? all.length : all.filter((id) => !before.has(id)).length;
+    const total = (await db.prepare("SELECT COUNT(*) AS n FROM students").first("n")) || 0;
+    return json({ mode: body.mode === "replace" ? "replace" : "add", added, alreadyThere: all.length - added, total,
+                  skipped: skipped.slice(0, 20), skippedCount: skipped.length });
+  }
+
+  if (url.pathname === "/admin/clear") {
+    // Delete every ID except the ones to keep, e.g. at the start of a new term. confirm: false only counts.
+    const keepAsked = parseIds(body.keep).ids;
+    const current = await allIds();
+    const keep = current.filter((id) => keepAsked.has(id));
+    const remove = current.filter((id) => !keepAsked.has(id));
+    const notOnList = [...keepAsked].filter((id) => !current.includes(id));
+    if (body.confirm === true) {
+      if (body.expectRemove !== remove.length) return json({ error: "The class list changed since the preview. Press Preview again." }, 409);
+      const del = db.prepare("DELETE FROM students WHERE id = ?");
+      for (let i = 0; i < remove.length; i += 500) await db.batch(remove.slice(i, i + 500).map((id) => del.bind(id)));
+    }
+    return json({ done: body.confirm === true, total: current.length, remove: remove.length, keep, notOnList: notOnList.slice(0, 20) });
   }
 
   if (url.pathname === "/admin/reset") {
@@ -276,6 +304,7 @@ textarea{min-height:180px;font-family:ui-monospace,monospace}
 button{font:600 16px system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid #06222e;background:#06222e;color:#fff;margin-top:10px;cursor:pointer}
 button.alt{background:#fff;color:#06222e}
 button.small{min-height:32px;padding:0 12px;font-size:14px;margin:2px 0}
+[hidden]{display:none!important}.note{font-size:14px;color:#4a6873;margin:8px 0 0}
 .msg{margin-top:10px;font-weight:600}.err{color:#b3261e}.ok{color:#0b7a4b}
 table{border-collapse:collapse;margin-top:8px}td,th{border:1px solid #b9dbe6;padding:4px 12px;text-align:left}
 small{color:#4a6873}
@@ -285,10 +314,21 @@ small{color:#4a6873}
 
 <h2>Class list</h2>
 <div class="card">
-<p>Paste the student IDs, one per line, or a CSV with the ID in the first column (a header row and other columns are ignored). Or choose a .csv / .txt file. Saving <b>replaces</b> the whole list.</p>
+<p>Paste student IDs, one per line, or a CSV with the ID in the first column (a header row and other columns are ignored). Or choose a .csv / .txt file.</p>
 <input id="file" type="file" accept=".csv,.txt,text/csv,text/plain">
 <textarea id="list" placeholder="11223344&#10;11223355" style="margin-top:10px"></textarea>
-<button id="save">Save class list</button><div id="saveMsg" class="msg"></div>
+<button id="add">Add to class list</button> <button id="save" class="alt">Replace the whole list</button>
+<p class="note"><b>Add</b> keeps everyone already on the list. <b>Replace</b> removes everyone who isn't in the box.</p>
+<div id="saveMsg" class="msg"></div>
+</div>
+
+<h2>Delete students</h2>
+<div class="card">
+<p>Deletes every ID from the class list except the ones you list below, for example at the start of a new term. One ID per line.</p>
+<label for="keep"><b>IDs that won't be deleted</b></label>
+<textarea id="keep" style="min-height:70px">TEST001</textarea>
+<button id="clearPreview" class="alt">Preview</button> <button id="clearGo" hidden>Delete</button>
+<div id="clearMsg" class="msg"></div>
 </div>
 
 <h2>Reset a student's hints</h2>
@@ -315,11 +355,38 @@ async function call(path, extra) {
 }
 function show(el, text, ok) { el.textContent = text; el.className = "msg " + (ok ? "ok" : "err"); }
 $("file").addEventListener("change", async () => { const f = $("file").files[0]; if (f) $("list").value = await f.text(); });
-$("save").addEventListener("click", async () => {
+async function saveList(mode) {
   try {
-    const r = await call("/admin/ids", { list: $("list").value });
-    show($("saveMsg"), "Saved " + r.loaded + " student IDs." + (r.skippedCount ? " Skipped " + r.skippedCount + " line(s) that don't look like IDs: " + r.skipped.join(" | ") : ""), true);
+    const r = await call("/admin/ids", { list: $("list").value, mode });
+    const skip = r.skippedCount ? " Skipped " + r.skippedCount + " line(s) that don't look like IDs: " + r.skipped.join(" | ") : "";
+    show($("saveMsg"), (mode === "replace"
+      ? "Replaced the class list: it now has " + r.total + " IDs."
+      : "Added " + r.added + " new ID(s)" + (r.alreadyThere ? ", " + r.alreadyThere + " were already on the list" : "") + ". The class list now has " + r.total + " IDs.") + skip, true);
   } catch (e) { show($("saveMsg"), e.message, false); }
+}
+$("add").addEventListener("click", () => saveList("add"));
+$("save").addEventListener("click", () => saveList("replace"));
+let pending = null;
+$("keep").addEventListener("input", () => { pending = null; $("clearGo").hidden = true; });
+$("clearPreview").addEventListener("click", async () => {
+  $("clearGo").hidden = true; pending = null;
+  try {
+    const r = await call("/admin/clear", { keep: $("keep").value, confirm: false });
+    const kept = r.keep.length ? "Kept: " + r.keep.join(", ") + "." : "Nobody is kept.";
+    const odd = r.notOnList.length ? " Not on the list, so ignored: " + r.notOnList.join(", ") + "." : "";
+    if (!r.remove) { show($("clearMsg"), "Nothing to delete: the list has " + r.total + " IDs and all are exceptions." + odd, true); return; }
+    show($("clearMsg"), r.remove + " of " + r.total + " IDs will be deleted. " + kept + odd + " Their hint counts stay as they are. This can't be undone, so check before you press Delete.", true);
+    pending = r.remove; $("clearGo").textContent = "Delete " + r.remove + " IDs"; $("clearGo").hidden = false;
+  } catch (e) { show($("clearMsg"), e.message, false); }
+});
+$("clearGo").addEventListener("click", async () => {
+  if (pending === null) return;
+  $("clearGo").hidden = true;
+  try {
+    const r = await call("/admin/clear", { keep: $("keep").value, confirm: true, expectRemove: pending });
+    show($("clearMsg"), "Deleted " + r.remove + " IDs. The class list now has " + (r.total - r.remove) + " IDs." , true);
+  } catch (e) { show($("clearMsg"), e.message, false); }
+  pending = null;
 });
 $("reset").addEventListener("click", async () => {
   try {

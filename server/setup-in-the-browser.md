@@ -52,7 +52,9 @@ You create two free or low-cost accounts: **Claude Console** (for the AI, pay pe
 8. **Upload the class list:**
    - Open the same address with `/admin` at the end, for example `https://sc-python-tutor.<your-name>.workers.dev/admin`.
    - Type your admin password. Then either choose your CSV/text file, or paste the IDs (one per line; you can copy a column straight from Excel).
-   - Select **Save class list**. It says how many IDs were saved and lists any lines it skipped.
+   - Select **Add to class list**. It says how many new IDs were added and lists any lines it skipped. Students already on the list stay.
+   - **Replace the whole list** makes the pasted IDs the only ones on the list.
+   - **Delete students** (for a new term) deletes every ID except the ones you list as IDs that won't be deleted, such as `TEST001`. Press **Preview** first: it shows how many IDs will be deleted and kept, then **Delete** does it. This can't be undone.
    - To add late registrations, save the full list again: saving replaces the old list.
    - **Show usage** on the same page shows hints per day and who used most this week.
    - **Show class list** on the same page lists every student ID with the hints used and left this week, and a **Reset** button on each row. It needs the admin password.
